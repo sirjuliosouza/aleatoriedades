@@ -1096,6 +1096,74 @@
     }
 
     /* ============================================================
+       MODO TELA CHEIA (FULLSCREEN — PC & CELULAR)
+    ============================================================ */
+    #btn-fullscreen.active-fs {
+      background: #133457;
+      color: #fef08a;
+      border-color: #133457;
+    }
+
+    body.is-fullscreen {
+      overflow: hidden;
+    }
+
+    body.is-fullscreen .app-shell {
+      max-width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      padding: 6px 10px;
+      gap: 7px;
+      overflow: hidden;
+    }
+
+    body.is-fullscreen .top-bar {
+      padding: 5px 12px;
+      border-radius: 12px;
+      flex-shrink: 0;
+    }
+
+    body.is-fullscreen .brand-emblem { width: 32px; height: 32px; }
+    body.is-fullscreen .brand-text h1 { font-size: 0.98rem; }
+    body.is-fullscreen .brand-text p { display: none; }
+
+    body.mode-desktop.is-fullscreen .main-layout {
+      flex: 1;
+      min-height: 0;
+      align-items: center;
+      grid-template-columns: minmax(0, 1fr) 348px;
+      gap: 12px;
+    }
+
+    body.mode-desktop.is-fullscreen .board-table-wrap {
+      height: 100%;
+    }
+
+    body.mode-desktop.is-fullscreen .wooden-board-frame {
+      width: min(calc(100vh - 86px), calc(100vw - 388px));
+      width: min(calc(100dvh - 86px), calc(100vw - 388px));
+      max-width: 980px;
+      padding: 13px;
+    }
+
+    body.mode-desktop.is-fullscreen .sidebar {
+      max-height: calc(100dvh - 82px);
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    body.mode-mobile.is-fullscreen .app-shell {
+      max-width: 100%;
+      padding: 5px 6px 8px;
+      overflow-y: auto;
+    }
+
+    body.mode-mobile.is-fullscreen .wooden-board-frame {
+      width: min(100%, calc(100dvh - 265px));
+      padding: 7px;
+    }
+
+    /* ============================================================
        MODALS & COLLECTIBLE ILLUSTRATED GAME CARDS
     ============================================================ */
     .modal-backdrop {
@@ -1609,6 +1677,9 @@
         </button>
         <button id="btn-sound" class="btn-ghost" type="button" title="Ativar ou silenciar som">
           <span id="sound-icon">🔊</span> <span id="sound-label" class="btn-label">Som</span>
+        </button>
+        <button id="btn-fullscreen" class="btn-ghost" type="button" title="Alternar Tela Cheia (Tecla F)" aria-pressed="false">
+          <span id="fs-icon">⛶</span> <span id="fs-label" class="btn-label">Tela Cheia</span>
         </button>
         <button id="btn-new-game" class="btn-ghost" type="button" title="Nova partida">
           <span>🔄</span> <span class="btn-label">Nova</span>
@@ -4296,6 +4367,58 @@
           document.getElementById('sound-label').textContent = on ? 'Som' : 'Mudo';
         });
 
+        // Fullscreen Mode (Native Fullscreen API + graceful Zen Fullscreen fallback)
+        function syncFullscreenUI(isActive) {
+          document.body.classList.toggle('is-fullscreen', isActive);
+          const fsBtn = document.getElementById('btn-fullscreen');
+          fsBtn.classList.toggle('active-fs', isActive);
+          fsBtn.setAttribute('aria-pressed', String(isActive));
+          document.getElementById('fs-icon').textContent = isActive ? '✕' : '⛶';
+          document.getElementById('fs-label').textContent = isActive ? 'Sair' : 'Tela Cheia';
+          requestAnimationFrame(() => repositionLandedDice());
+          setTimeout(() => repositionLandedDice(), 140);
+        }
+
+        async function toggleFullscreen() {
+          const nativeFsEl = document.fullscreenElement || document.webkitFullscreenElement;
+          const isZenFs = document.body.classList.contains('is-fullscreen');
+          if (nativeFsEl) {
+            try {
+              if (document.exitFullscreen) await document.exitFullscreen();
+              else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+            } catch (_) {}
+            syncFullscreenUI(false);
+            return;
+          }
+          if (isZenFs) {
+            syncFullscreenUI(false);
+            return;
+          }
+          const root = document.documentElement;
+          try {
+            if (root.requestFullscreen) {
+              await root.requestFullscreen();
+              syncFullscreenUI(true);
+            } else if (root.webkitRequestFullscreen) {
+              root.webkitRequestFullscreen();
+              syncFullscreenUI(true);
+            } else {
+              syncFullscreenUI(true);
+            }
+          } catch (_) {
+            // Fallback for sandboxed iframes / iOS Safari without native Fullscreen API
+            syncFullscreenUI(true);
+          }
+        }
+
+        document.getElementById('btn-fullscreen').addEventListener('click', toggleFullscreen);
+        ['fullscreenchange', 'webkitfullscreenchange'].forEach(evt => {
+          document.addEventListener(evt, () => {
+            const active = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+            syncFullscreenUI(active);
+          });
+        });
+
         document.getElementById('victory-rematch-btn').addEventListener('click', startNewGame);
         document.getElementById('victory-setup-btn').addEventListener('click', () => {
           document.getElementById('modal-victory').classList.remove('open');
@@ -4307,6 +4430,15 @@
 
         window.addEventListener('keydown', e => {
           if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+          if (e.key === 'f' || e.key === 'F') {
+            e.preventDefault();
+            toggleFullscreen();
+            return;
+          }
+          if (e.key === 'Escape' && document.body.classList.contains('is-fullscreen') && !(document.fullscreenElement || document.webkitFullscreenElement)) {
+            syncFullscreenUI(false);
+            return;
+          }
           if (e.code === 'Space' || e.code === 'Enter') {
             if (document.getElementById('modal-card').classList.contains('open') && state.phase === 'card') {
               const p = state.players[state.currentTurn];
