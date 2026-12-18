@@ -1,0 +1,2048 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Casinha Antirruído 5 Camadas (Ripas 1cm) — Visualizador 3D</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', sans-serif;
+      background-color: #e8edf3;
+      color: #0f172a;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #canvas-container {
+      width: 100vw;
+      height: 100vh;
+      position: fixed;
+      inset: 0;
+      touch-action: none;
+    }
+    body.pseudo-fullscreen {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 9999;
+    }
+    .cad-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid rgba(15, 23, 42, 0.16);
+      color: #0f172a;
+      padding: 3px 8px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      pointer-events: none;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+      backdrop-filter: blur(6px);
+    }
+    .cad-label span {
+      color: #0284c7;
+      font-weight: 700;
+    }
+    .cad-label.highlight-amber {
+      border-color: rgba(217, 119, 6, 0.55);
+      background: rgba(255, 251, 235, 0.95);
+    }
+    .cad-label.highlight-amber span {
+      color: #b45309;
+    }
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.35); border-radius: 9999px; }
+  </style>
+</head>
+<body>
+  <!-- Container WebGL -->
+  <div id="canvas-container"></div>
+
+  <!-- Cotas e etiquetas 3D projetadas -->
+  <div id="labels-container" class="fixed inset-0 pointer-events-none z-10 overflow-hidden"></div>
+
+  <!-- Caixa de Erro (fallback caso WebGL ou CDN falhe) -->
+  <div id="error-box" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/80 p-6">
+    <div class="bg-white border border-rose-300 rounded-2xl p-5 max-w-md w-full shadow-2xl">
+      <h2 class="text-rose-600 font-bold text-base mb-2">Erro ao carregar visualizador 3D</h2>
+      <p id="error-msg" class="text-xs text-slate-600 font-mono break-words"></p>
+    </div>
+  </div>
+
+  <!-- Botões Flutuantes Canto Superior Direito -->
+  <div class="fixed top-3 right-3 sm:top-4 sm:right-4 z-30 flex items-center gap-2">
+    <button id="btn-fullscreen" class="bg-white/90 hover:bg-white active:scale-95 backdrop-blur-md text-slate-700 text-xs font-semibold px-3 py-2.5 rounded-xl border border-slate-200 shadow-md flex items-center gap-1.5 transition cursor-pointer">
+      <span id="icon-fullscreen">⛶</span>
+      <span id="label-fullscreen">Tela Cheia</span>
+    </button>
+    <button id="btn-toggle-menu" class="bg-slate-900 hover:bg-slate-800 active:scale-95 text-white text-xs font-semibold px-3 py-2.5 rounded-xl border border-slate-700 shadow-md flex items-center gap-1.5 transition cursor-pointer">
+      <span id="icon-menu">✕</span>
+      <span id="label-menu">Ocultar Menu</span>
+    </button>
+  </div>
+
+  <!-- Badge de Resumo Técnico -->
+  <div id="specs-badge" class="fixed top-3 left-3 sm:top-4 sm:left-4 z-20 max-w-[235px] sm:max-w-xs transition-all duration-200">
+    <div class="bg-white/90 backdrop-blur-md border border-slate-200/90 rounded-2xl px-3.5 py-2.5 shadow-lg">
+      <div class="flex items-center gap-1.5 mb-0.5">
+        <span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span>
+        <span class="text-xs font-bold text-slate-900">Casinha Antirruído • 5 Camadas</span>
+      </div>
+      <p class="text-[11px] text-slate-600 leading-snug">
+        <strong>108 × 78 × 42 cm</strong> • Parede <strong>2,7 cm</strong> (10+1+7+3+6 mm)<br />
+        Ripas 1 cm: <strong id="slat-count-badge" class="text-amber-800">~106 un.</strong> • Entrada: <strong id="entrance-badge">~27 cm</strong>
+      </p>
+    </div>
+  </div>
+
+  <!-- Painel Lateral Retrátil -->
+  <div id="controls-panel" class="fixed bottom-3 left-3 right-3 sm:left-auto sm:right-4 sm:top-16 sm:bottom-auto z-20 sm:w-80 transition-all duration-200">
+    <div class="bg-white/92 backdrop-blur-md border border-slate-200/90 rounded-2xl p-3.5 shadow-xl space-y-3.5 max-h-[54vh] sm:max-h-[calc(100vh-84px)] overflow-y-auto">
+
+      <!-- 1. Câmeras Rápidas -->
+      <div>
+        <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+          Câmeras Rápidas
+        </span>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button data-view="persp" class="view-btn bg-slate-900 text-white text-xs font-medium py-2 px-2 rounded-xl transition cursor-pointer">
+            Perspectiva
+          </button>
+          <button data-view="layers" class="view-btn bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium py-2 px-2 rounded-xl border border-slate-200 transition cursor-pointer">
+            Corte 5 Camadas
+          </button>
+          <button data-view="hinge" class="view-btn bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium py-2 px-2 rounded-xl border border-slate-200 transition cursor-pointer">
+            Dobradiça Embutida
+          </button>
+          <button data-view="vent" class="view-btn bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium py-2 px-2 rounded-xl border border-slate-200 transition cursor-pointer">
+            Saída de Ar (Base)
+          </button>
+          <button data-view="top" class="view-btn bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium py-2 px-2 rounded-xl border border-slate-200 transition cursor-pointer col-span-2">
+            Topo / Planta (Sem Parede Interna)
+          </button>
+        </div>
+      </div>
+
+      <!-- 2. Modo de Inspeção das 5 Camadas -->
+      <div class="pt-3 border-t border-slate-200/80 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            Inspeção da Parede (2,7 cm)
+          </span>
+          <span class="text-[10px] font-semibold text-sky-600 bg-sky-50 px-2 py-0.5 rounded-full">
+            5 Camadas
+          </span>
+        </div>
+
+        <!-- Botões de Modo: Montado / Corte em Degraus / Raio-X -->
+        <div class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl">
+          <button data-mode="assembled" class="mode-btn bg-white text-slate-900 shadow-xs text-[11px] font-semibold py-1.5 rounded-lg transition cursor-pointer">
+            Montado
+          </button>
+          <button data-mode="peel" class="mode-btn text-slate-600 hover:text-slate-900 text-[11px] font-semibold py-1.5 rounded-lg transition cursor-pointer">
+            Degraus
+          </button>
+          <button data-mode="xray" class="mode-btn text-slate-600 hover:text-slate-900 text-[11px] font-semibold py-1.5 rounded-lg transition cursor-pointer">
+            Raio-X
+          </button>
+        </div>
+
+        <!-- Legenda Interativa das 5 Camadas -->
+        <div class="space-y-1.5 pt-1">
+          <label class="flex items-center justify-between text-xs text-slate-700 cursor-pointer py-0.5">
+            <span class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-xs bg-stone-800 border border-amber-950/50 inline-block"></span>
+              1. Ripas Madeira <span class="text-[10px] text-slate-400">(10 mm)</span>
+            </span>
+            <input id="chk-l1" type="checkbox" checked class="w-4 h-4 accent-amber-900 rounded cursor-pointer" />
+          </label>
+          <label class="flex items-center justify-between text-xs text-slate-700 cursor-pointer py-0.5">
+            <span class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-xs bg-[#6b4c3b] border border-amber-950/40 inline-block"></span>
+              2. Tecido Sarja Marrom <span class="text-[10px] text-slate-400">(1 mm)</span>
+            </span>
+            <input id="chk-l2" type="checkbox" checked class="w-4 h-4 accent-amber-800 rounded cursor-pointer" />
+          </label>
+          <label class="flex items-center justify-between text-xs text-slate-700 cursor-pointer py-0.5">
+            <span class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-xs bg-slate-800 border border-slate-900/40 inline-block"></span>
+              3. Feltro Betumado <span class="text-[10px] text-slate-400">(7 mm)</span>
+            </span>
+            <input id="chk-l3" type="checkbox" checked class="w-4 h-4 accent-slate-800 rounded cursor-pointer" />
+          </label>
+          <label class="flex items-center justify-between text-xs text-slate-700 cursor-pointer py-0.5">
+            <span class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-xs bg-amber-800 border border-amber-950/30 inline-block"></span>
+              4. Lâmina Eucatex <span class="text-[10px] text-slate-400">(3 mm)</span>
+            </span>
+            <input id="chk-l4" type="checkbox" checked class="w-4 h-4 accent-amber-800 rounded cursor-pointer" />
+          </label>
+          <label class="flex items-center justify-between text-xs text-slate-700 cursor-pointer py-0.5">
+            <span class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-xs bg-[#b09270] border border-amber-950/40 inline-block"></span>
+              5. Courvin Diamante <span class="text-[10px] text-slate-400">(6 mm)</span>
+            </span>
+            <input id="chk-l5" type="checkbox" checked class="w-4 h-4 accent-amber-800 rounded cursor-pointer" />
+          </label>
+        </div>
+      </div>
+
+      <!-- 3. Controles Funcionais (Porta & Comedouro) -->
+      <div class="pt-3 border-t border-slate-200/80 space-y-3">
+        <!-- Porta Curva -->
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-semibold text-slate-700">
+              Porta Curva (<span id="door-angle-val" class="text-sky-600">0°</span> / 68°)
+            </span>
+            <button id="btn-door-toggle" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white transition cursor-pointer">
+              Abrir / Fechar
+            </button>
+          </div>
+          <input id="door-slider" type="range" min="0" max="68" value="0" class="w-full accent-sky-600 cursor-pointer h-1.5 bg-slate-200 rounded-lg" />
+        </div>
+
+        <!-- Comedouro 360° -->
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span class="text-xs font-semibold text-slate-700">
+              Comedouro (<span id="feeder-angle-val" class="text-amber-600">0° • Dentro</span>)
+            </span>
+            <button id="btn-feeder-lock" class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer shrink-0">
+              🔒 Travada
+            </button>
+          </div>
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span class="text-[10px] text-slate-500">Giro 360° na haste direita</span>
+            <button id="btn-feeder-toggle" class="text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 transition cursor-pointer shrink-0">
+              🔄 Girar 180°
+            </button>
+          </div>
+          <input id="feeder-slider" type="range" min="0" max="360" value="0" class="w-full accent-amber-500 cursor-pointer h-1.5 bg-slate-200 rounded-lg" />
+        </div>
+      </div>
+
+      <!-- 4. Personalização de Materiais e Opções -->
+      <div class="pt-3 border-t border-slate-200/80 space-y-2">
+        <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          Acabamentos & Extras
+        </span>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="btn-wood" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-medium py-2 px-2 rounded-xl border border-slate-200 transition cursor-pointer">
+            Ripas: <span class="text-amber-950 font-semibold">Fumê Escuro</span>
+          </button>
+          <button id="btn-courvin" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-medium py-2 px-2 rounded-xl border border-slate-200 transition cursor-pointer">
+            Courvin: <span class="text-amber-900 font-semibold">Bege Médio</span>
+          </button>
+          <button id="btn-door-style" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-medium py-2 px-2 rounded-xl border border-slate-200 transition cursor-pointer">
+            Porta: <span class="text-sky-600 font-semibold">Janela</span>
+          </button>
+          <button id="btn-base-style" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-medium py-2 px-2 rounded-xl border border-slate-200 transition cursor-pointer">
+            Apoio: <span class="text-emerald-700 font-semibold">Pés</span>
+          </button>
+        </div>
+
+        <div class="pt-1 space-y-1.5">
+          <label class="flex items-center justify-between cursor-pointer py-0.5">
+            <span class="text-xs text-slate-700">⬆️ Explodir Tampa (+30 cm)</span>
+            <input id="chk-explode" type="checkbox" class="w-4 h-4 accent-sky-600 rounded cursor-pointer" />
+          </label>
+          <label class="flex items-center justify-between cursor-pointer py-0.5">
+            <span class="text-xs text-slate-700">💡 LED Interno (Branco Quente)</span>
+            <input id="chk-led" type="checkbox" checked class="w-4 h-4 accent-amber-500 rounded cursor-pointer" />
+          </label>
+          <label class="flex items-center justify-between cursor-pointer py-0.5">
+            <span class="text-xs text-slate-700">📐 Cotas Técnicas 3D</span>
+            <input id="chk-labels" type="checkbox" checked class="w-4 h-4 accent-slate-800 rounded cursor-pointer" />
+          </label>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Three.js r128 via CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <script>
+    window.onload = function () {
+      function showError(msg) {
+        const box = document.getElementById('error-box');
+        const txt = document.getElementById('error-msg');
+        if (box && txt) {
+          txt.textContent = String(msg);
+          box.classList.remove('hidden');
+        }
+      }
+
+      try {
+        if (typeof THREE === 'undefined') {
+          throw new Error('Biblioteca Three.js não carregou. Verifique sua conexão.');
+        }
+
+        // =====================================================================
+        // 1. CENA DE ESTÚDIO ARQUITETÔNICO QUENTE + CONTROLE DE ÓRBITA SUAVE
+        // =====================================================================
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xe8edf3);
+        scene.fog = new THREE.FogExp2(0xe8edf3, 0.0013);
+
+        const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 1, 1200);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.08;
+        container.appendChild(renderer.domElement);
+
+        // Controle de órbita nativo (mouse + toque multi-finger)
+        const orbit = {
+          target: new THREE.Vector3(0, 23, 0),
+          desiredTarget: new THREE.Vector3(0, 23, 0),
+          spherical: new THREE.Spherical(158, 1.06, 0.56),
+          desiredSpherical: new THREE.Spherical(158, 1.06, 0.56),
+          minDist: 30,
+          maxDist: 320,
+          pointers: new Map(),
+          lastPinchDist: 0,
+          lastMid: { x: 0, y: 0 },
+          setView(posArr, targetArr) {
+            const t = new THREE.Vector3(...targetArr);
+            const p = new THREE.Vector3(...posArr);
+            this.desiredTarget.copy(t);
+            this.desiredSpherical.setFromVector3(p.clone().sub(t));
+          },
+          update() {
+            this.target.lerp(this.desiredTarget, 0.12);
+            this.spherical.radius += (this.desiredSpherical.radius - this.spherical.radius) * 0.14;
+            this.spherical.phi += (this.desiredSpherical.phi - this.spherical.phi) * 0.14;
+            let dTheta = this.desiredSpherical.theta - this.spherical.theta;
+            while (dTheta > Math.PI) dTheta -= Math.PI * 2;
+            while (dTheta < -Math.PI) dTheta += Math.PI * 2;
+            this.spherical.theta += dTheta * 0.14;
+
+            const offset = new THREE.Vector3().setFromSpherical(this.spherical);
+            camera.position.copy(this.target).add(offset);
+            camera.lookAt(this.target);
+          }
+        };
+
+        const domEl = renderer.domElement;
+        domEl.addEventListener('contextmenu', e => e.preventDefault());
+
+        domEl.addEventListener('pointerdown', e => {
+          domEl.setPointerCapture(e.pointerId);
+          orbit.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, button: e.button });
+          if (orbit.pointers.size === 2) {
+            const pts = Array.from(orbit.pointers.values());
+            orbit.lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+            orbit.lastMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+          }
+        });
+
+        domEl.addEventListener('pointermove', e => {
+          if (!orbit.pointers.has(e.pointerId)) return;
+          const prev = orbit.pointers.get(e.pointerId);
+          const dx = e.clientX - prev.x;
+          const dy = e.clientY - prev.y;
+          orbit.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, button: prev.button });
+
+          if (orbit.pointers.size === 1) {
+            if (prev.button === 2) {
+              const panSpeed = orbit.desiredSpherical.radius * 0.0012;
+              const right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0);
+              const up = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1);
+              orbit.desiredTarget.addScaledVector(right, -dx * panSpeed);
+              orbit.desiredTarget.addScaledVector(up, dy * panSpeed);
+            } else {
+              orbit.desiredSpherical.theta -= dx * 0.0075;
+              orbit.desiredSpherical.phi = Math.max(0.08, Math.min(Math.PI * 0.495, orbit.desiredSpherical.phi - dy * 0.0075));
+            }
+          } else if (orbit.pointers.size === 2) {
+            const pts = Array.from(orbit.pointers.values());
+            const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+            const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+            if (orbit.lastPinchDist > 0) {
+              const delta = orbit.lastPinchDist - dist;
+              orbit.desiredSpherical.radius = Math.max(orbit.minDist, Math.min(orbit.maxDist, orbit.desiredSpherical.radius + delta * 0.35));
+            }
+            const mdx = mid.x - orbit.lastMid.x;
+            const mdy = mid.y - orbit.lastMid.y;
+            const panSpeed = orbit.desiredSpherical.radius * 0.0012;
+            const right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0);
+            const up = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1);
+            orbit.desiredTarget.addScaledVector(right, -mdx * panSpeed);
+            orbit.desiredTarget.addScaledVector(up, mdy * panSpeed);
+
+            orbit.lastPinchDist = dist;
+            orbit.lastMid = mid;
+          }
+        });
+
+        function releasePointer(e) {
+          orbit.pointers.delete(e.pointerId);
+          if (orbit.pointers.size < 2) orbit.lastPinchDist = 0;
+        }
+        domEl.addEventListener('pointerup', releasePointer);
+        domEl.addEventListener('pointercancel', releasePointer);
+
+        domEl.addEventListener('wheel', e => {
+          e.preventDefault();
+          orbit.desiredSpherical.radius = Math.max(
+            orbit.minDist,
+            Math.min(orbit.maxDist, orbit.desiredSpherical.radius + e.deltaY * 0.12)
+          );
+        }, { passive: false });
+
+        // Iluminação realista de estúdio para valorizar o verniz envelhecido e o courvin bege
+        const hemiLight = new THREE.HemisphereLight(0xfffaf0, 0xb8b2a6, 0.95);
+        hemiLight.position.set(0, 180, 0);
+        scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xfff7ea, 1.25);
+        dirLight.position.set(95, 165, 115);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        dirLight.shadow.camera.near = 20;
+        dirLight.shadow.camera.far = 420;
+        const d = 115;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        dirLight.shadow.bias = -0.0005;
+        scene.add(dirLight);
+
+        // Luz de preenchimento fria suave (contraste arquitetônico)
+        const fillLight = new THREE.DirectionalLight(0xdbeafe, 0.52);
+        fillLight.position.set(-110, 80, -85);
+        scene.add(fillLight);
+
+        // Luz de recorte (rim light) quente para realçar o brilho acetinado do verniz nas ripas
+        const rimLight = new THREE.DirectionalLight(0xffedd5, 0.58);
+        rimLight.position.set(-65, 95, 120);
+        scene.add(rimLight);
+
+        // Piso de estúdio claro neutro com sombras suaves e grade sutil
+        const floorPlane = new THREE.Mesh(
+          new THREE.PlaneGeometry(600, 600),
+          new THREE.MeshStandardMaterial({ color: 0xe3dfd6, roughness: 0.9, metalness: 0.02 })
+        );
+        floorPlane.rotation.x = -Math.PI / 2;
+        floorPlane.receiveShadow = true;
+        scene.add(floorPlane);
+
+        const gridHelper = new THREE.GridHelper(320, 32, 0xcac4b8, 0xdad5ca);
+        gridHelper.position.y = 0.04;
+        scene.add(gridHelper);
+
+        // =====================================================================
+        // 2. TEXTURAS PROCEDURAIS PBR DE ALTA RESOLUÇÃO
+        // =====================================================================
+        function createWoodTextures(preset) {
+          // preset: 'fume' | 'freijo' | 'pinus'
+          const isFume = preset === 'fume';
+          const w = isFume ? 1024 : 512;
+          const h = isFume ? 1024 : 512;
+
+          const cCanvas = document.createElement('canvas');
+          cCanvas.width = w; cCanvas.height = h;
+          const ctx = cCanvas.getContext('2d');
+
+          const bCanvas = document.createElement('canvas');
+          bCanvas.width = w; bCanvas.height = h;
+          const bCtx = bCanvas.getContext('2d');
+
+          const rCanvas = document.createElement('canvas');
+          rCanvas.width = w; rCanvas.height = h;
+          const rCtx = rCanvas.getContext('2d');
+
+          const palettes = {
+            fume:   [48, 34, 26],     // Nogueira fumê / café expresso (#241914 a #453024)
+            freijo: [186, 136, 88],
+            pinus:  [222, 190, 146]
+          };
+          const [baseR, baseG, baseB] = palettes[preset] || palettes.fume;
+
+          ctx.fillStyle = `rgb(${baseR},${baseG},${baseB})`;
+          ctx.fillRect(0, 0, w, h);
+          bCtx.fillStyle = '#808080';
+          bCtx.fillRect(0, 0, w, h);
+          rCtx.fillStyle = isFume ? '#9e9e9e' : '#8c8c8c';
+          rCtx.fillRect(0, 0, w, h);
+
+          // Veios lineares finos e profundos de madeira escura fumê
+          for (let y = 0; y < h; y++) {
+            const wave = Math.sin(y * 0.018) * 10 + Math.sin(y * 0.085) * 3.2 + Math.cos(y * 0.24) * 1.4;
+            const ring = Math.sin((y + wave) * (isFume ? 0.13 : 0.14));
+            const fineGrain = Math.sin(y * 0.65 + wave * 0.5) * (isFume ? 5.5 : 3.0);
+            const shade = ring * (isFume ? 13 : 14) + fineGrain + (Math.random() - 0.5) * 3.5;
+
+            const r = Math.min(255, Math.max(18, baseR + shade * 1.12));
+            const g = Math.min(255, Math.max(12, baseG + shade * 0.78));
+            const b = Math.min(255, Math.max(9,  baseB + shade * 0.58));
+            ctx.fillStyle = `rgb(${r|0},${g|0},${b|0})`;
+            ctx.fillRect(0, y, w, 1);
+
+            const bv = Math.min(255, Math.max(0, 128 + shade * 2.5));
+            bCtx.fillStyle = `rgb(${bv|0},${bv|0},${bv|0})`;
+            bCtx.fillRect(0, y, w, 1);
+
+            // Acabamento acetinado fosco (~0.62) com poros ligeiramente mais foscos
+            const rv = Math.min(255, Math.max(115, (isFume ? 162 : 140) - ring * 18 + (Math.random() - 0.5) * 10));
+            rCtx.fillStyle = `rgb(${rv|0},${rv|0},${rv|0})`;
+            rCtx.fillRect(0, y, w, 1);
+          }
+
+          // Poros escuros lineares bem definidos (característico de nogueira fumê)
+          const poreCount = isFume ? 3600 : 1200;
+          for (let i = 0; i < poreCount; i++) {
+            const px = Math.random() * w;
+            const py = Math.random() * h;
+            const len = 14 + Math.random() * 52;
+            ctx.fillStyle = isFume ? 'rgba(14, 9, 6, 0.48)' : 'rgba(85, 50, 22, 0.14)';
+            ctx.fillRect(px, py, len, 1.15);
+            bCtx.fillStyle = 'rgba(28, 28, 28, 0.58)';
+            bCtx.fillRect(px, py, len, 1.15);
+            rCtx.fillStyle = 'rgba(225, 225, 225, 0.45)';
+            rCtx.fillRect(px, py, len, 1.15);
+          }
+
+          // Nós sutis escurecidos na madeira fumê
+          if (isFume) {
+            for (let k = 0; k < 4; k++) {
+              const kx = Math.random() * w;
+              const ky = Math.random() * h;
+              const krx = 16 + Math.random() * 22;
+              const kry = 5 + Math.random() * 9;
+              const grad = ctx.createRadialGradient(kx, ky, 1, kx, ky, krx);
+              grad.addColorStop(0, 'rgba(16, 10, 7, 0.72)');
+              grad.addColorStop(0.55, 'rgba(36, 23, 16, 0.30)');
+              grad.addColorStop(1, 'rgba(36, 23, 16, 0)');
+              ctx.save();
+              ctx.translate(kx, ky);
+              ctx.scale(1, kry / krx);
+              ctx.fillStyle = grad;
+              ctx.beginPath();
+              ctx.arc(0, 0, krx, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
+          }
+
+          const map = new THREE.CanvasTexture(cCanvas);
+          map.wrapS = map.wrapT = THREE.RepeatWrapping;
+          map.anisotropy = 8;
+
+          const bumpMap = new THREE.CanvasTexture(bCanvas);
+          bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+
+          const roughnessMap = new THREE.CanvasTexture(rCanvas);
+          roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+
+          return { map, bumpMap, roughnessMap };
+        }
+
+        // Tecido Sarja Marrom com trama diagonal realista + bumpMap
+        function createBrownSarjaTextures() {
+          const size = 256;
+          const c = document.createElement('canvas');
+          c.width = size; c.height = size;
+          const ctx = c.getContext('2d');
+
+          const b = document.createElement('canvas');
+          b.width = size; b.height = size;
+          const bCtx = b.getContext('2d');
+
+          ctx.fillStyle = '#5c4033';
+          ctx.fillRect(0, 0, size, size);
+          bCtx.fillStyle = '#787878';
+          bCtx.fillRect(0, 0, size, size);
+
+          for (let i = -size; i < size * 2; i += 6) {
+            ctx.strokeStyle = 'rgba(128, 92, 70, 0.48)';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + size, size); ctx.stroke();
+
+            ctx.strokeStyle = 'rgba(42, 26, 18, 0.42)';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath(); ctx.moveTo(i + 3, 0); ctx.lineTo(i + 3 + size, size); ctx.stroke();
+
+            bCtx.strokeStyle = 'rgba(220, 220, 220, 0.7)';
+            bCtx.lineWidth = 2.4;
+            bCtx.beginPath(); bCtx.moveTo(i, 0); bCtx.lineTo(i + size, size); bCtx.stroke();
+
+            bCtx.strokeStyle = 'rgba(30, 30, 30, 0.7)';
+            bCtx.lineWidth = 1.5;
+            bCtx.beginPath(); bCtx.moveTo(i + 3, 0); bCtx.lineTo(i + 3 + size, size); bCtx.stroke();
+          }
+
+          const map = new THREE.CanvasTexture(c);
+          map.wrapS = map.wrapT = THREE.RepeatWrapping;
+          const bumpMap = new THREE.CanvasTexture(b);
+          bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+          return { map, bumpMap };
+        }
+
+        // Feltro Betumado com fibras prensadas + bumpMap
+        function createBitumenFeltTextures() {
+          const size = 256;
+          const c = document.createElement('canvas');
+          c.width = size; c.height = size;
+          const ctx = c.getContext('2d');
+
+          const b = document.createElement('canvas');
+          b.width = size; b.height = size;
+          const bCtx = b.getContext('2d');
+
+          ctx.fillStyle = '#1c212b';
+          ctx.fillRect(0, 0, size, size);
+          bCtx.fillStyle = '#707070';
+          bCtx.fillRect(0, 0, size, size);
+
+          for (let i = 0; i < 3200; i++) {
+            const x = Math.random() * size, y = Math.random() * size;
+            const len = 4 + Math.random() * 11, ang = Math.random() * Math.PI * 2;
+            const ex = x + Math.cos(ang) * len, ey = y + Math.sin(ang) * len;
+
+            ctx.strokeStyle = i % 3 === 0 ? 'rgba(148,163,184,0.36)' : 'rgba(10,14,22,0.68)';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, ey); ctx.stroke();
+
+            bCtx.strokeStyle = i % 2 === 0 ? 'rgba(210,210,210,0.45)' : 'rgba(40,40,40,0.5)';
+            bCtx.lineWidth = 1.2;
+            bCtx.beginPath(); bCtx.moveTo(x, y); bCtx.lineTo(ex, ey); bCtx.stroke();
+          }
+          const map = new THREE.CanvasTexture(c);
+          map.wrapS = map.wrapT = THREE.RepeatWrapping;
+          const bumpMap = new THREE.CanvasTexture(b);
+          bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+          return { map, bumpMap };
+        }
+
+        // Eucatex (chapa dura fibrosa fosca)
+        function createEucatexTextures() {
+          const size = 256;
+          const c = document.createElement('canvas');
+          c.width = size; c.height = size;
+          const ctx = c.getContext('2d');
+          const b = document.createElement('canvas');
+          b.width = size; b.height = size;
+          const bCtx = b.getContext('2d');
+
+          ctx.fillStyle = '#92623c';
+          ctx.fillRect(0, 0, size, size);
+          bCtx.fillStyle = '#808080';
+          bCtx.fillRect(0, 0, size, size);
+
+          for (let i = 0; i < 2400; i++) {
+            const x = Math.random() * size, y = Math.random() * size;
+            ctx.fillStyle = i % 2 === 0 ? 'rgba(120, 76, 44, 0.35)' : 'rgba(165, 118, 76, 0.25)';
+            ctx.fillRect(x, y, 3, 2);
+            bCtx.fillStyle = i % 2 === 0 ? 'rgba(170,170,170,0.35)' : 'rgba(90,90,90,0.35)';
+            bCtx.fillRect(x, y, 2.5, 2.5);
+          }
+
+          const map = new THREE.CanvasTexture(c);
+          map.wrapS = map.wrapT = THREE.RepeatWrapping;
+          const bumpMap = new THREE.CanvasTexture(b);
+          bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+          return { map, bumpMap };
+        }
+
+        // Courvin Diamante PBR (colorMap + bumpMap profundo + roughnessMap diferenciado)
+        function createDiamondCourvinTextures(isBeige) {
+          const size = 512;
+          const cCanvas = document.createElement('canvas');
+          cCanvas.width = size; cCanvas.height = size;
+          const ctx = cCanvas.getContext('2d');
+
+          const bCanvas = document.createElement('canvas');
+          bCanvas.width = size; bCanvas.height = size;
+          const bCtx = bCanvas.getContext('2d');
+
+          const rCanvas = document.createElement('canvas');
+          rCanvas.width = size; rCanvas.height = size;
+          const rCtx = rCanvas.getContext('2d');
+
+          const cells = 4;
+          const step = size / cells;
+          const bImg = bCtx.createImageData(size, size);
+          const cImg = ctx.createImageData(size, size);
+          const rImg = rCtx.createImageData(size, size);
+
+          // Bege Médio Quente / Areia-Cappuccino de alto contraste vs Preto grafite
+          const baseCol = isBeige ? [176, 146, 112] : [30, 34, 40];
+          const seamCol = isBeige ? [102, 78, 54] : [12, 14, 18];
+
+          for (let y = 0; y < size; y++) {
+            for (let x = 0; x < size; x++) {
+              const u = ((x + y) % step) / step;
+              const v = ((x - y + size * 4) % step) / step;
+              const du = Math.min(u, 1 - u) * 2;
+              const dv = Math.min(v, 1 - v) * 2;
+              const puff = Math.pow(Math.sin(du * Math.PI * 0.5) * Math.sin(dv * Math.PI * 0.5), 0.52);
+
+              // Granulação fina de couro sintético
+              const grain = (Math.sin(x * 1.7 + Math.cos(y * 1.3)) * Math.cos(y * 1.9)) * 4.2;
+
+              const idx = (y * size + x) * 4;
+              const bv = Math.max(0, Math.min(255, Math.round(puff * 238 + 12 + grain)));
+              bImg.data[idx] = bImg.data[idx + 1] = bImg.data[idx + 2] = bv;
+              bImg.data[idx + 3] = 255;
+
+              // Couro semi-acetinado no topo do gomo, fosco na costura
+              const rv = Math.max(70, Math.min(245, Math.round(235 - puff * 115 + grain * 1.5)));
+              rImg.data[idx] = rImg.data[idx + 1] = rImg.data[idx + 2] = rv;
+              rImg.data[idx + 3] = 255;
+
+              const shade = 0.76 + puff * 0.28 + grain * 0.004;
+              const mix = Math.min(1, puff * 3.8);
+              cImg.data[idx]     = Math.max(0, Math.min(255, (seamCol[0] * (1 - mix) + baseCol[0] * mix) * shade));
+              cImg.data[idx + 1] = Math.max(0, Math.min(255, (seamCol[1] * (1 - mix) + baseCol[1] * mix) * shade));
+              cImg.data[idx + 2] = Math.max(0, Math.min(255, (seamCol[2] * (1 - mix) + baseCol[2] * mix) * shade));
+              cImg.data[idx + 3] = 255;
+            }
+          }
+          bCtx.putImageData(bImg, 0, 0);
+          ctx.putImageData(cImg, 0, 0);
+          rCtx.putImageData(rImg, 0, 0);
+
+          // Pespontos detalhados nas costuras
+          ctx.strokeStyle = isBeige ? 'rgba(68, 48, 30, 0.92)' : 'rgba(92, 102, 120, 0.72)';
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([7, 5]);
+          bCtx.strokeStyle = 'rgba(10, 10, 10, 0.96)';
+          bCtx.lineWidth = 2.8;
+          bCtx.setLineDash([7, 5]);
+
+          for (let i = -size; i <= size * 2; i += step) {
+            ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + size, size); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i - size, size); ctx.stroke();
+            bCtx.beginPath(); bCtx.moveTo(i, 0); bCtx.lineTo(i + size, size); bCtx.stroke();
+            bCtx.beginPath(); bCtx.moveTo(i, 0); bCtx.lineTo(i - size, size); bCtx.stroke();
+          }
+
+          const map = new THREE.CanvasTexture(cCanvas);
+          map.wrapS = map.wrapT = THREE.RepeatWrapping;
+          map.anisotropy = 8;
+          const bumpMap = new THREE.CanvasTexture(bCanvas);
+          bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+          const roughnessMap = new THREE.CanvasTexture(rCanvas);
+          roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+          return { map, bumpMap, roughnessMap };
+        }
+
+        // Tecido Linho / Bouclé Bege realista + bumpMap para a almofada superior e caminha
+        function createLinenBoucleTextures(hexBase) {
+          const size = 256;
+          const c = document.createElement('canvas');
+          c.width = size; c.height = size;
+          const ctx = c.getContext('2d');
+
+          const b = document.createElement('canvas');
+          b.width = size; b.height = size;
+          const bCtx = b.getContext('2d');
+
+          ctx.fillStyle = hexBase;
+          ctx.fillRect(0, 0, size, size);
+          bCtx.fillStyle = '#808080';
+          bCtx.fillRect(0, 0, size, size);
+
+          for (let y = 0; y < size; y += 3) {
+            const alpha = (y % 6 === 0) ? 0.08 : 0.11;
+            ctx.fillStyle = (y % 6 === 0) ? `rgba(255,250,240,${alpha})` : `rgba(85,72,58,${alpha})`;
+            ctx.fillRect(0, y, size, 1.8);
+            bCtx.fillStyle = (y % 6 === 0) ? 'rgba(205,205,205,0.45)' : 'rgba(65,65,65,0.45)';
+            bCtx.fillRect(0, y, size, 1.8);
+          }
+          for (let x = 0; x < size; x += 3) {
+            const alpha = (x % 6 === 0) ? 0.07 : 0.09;
+            ctx.fillStyle = (x % 6 === 0) ? `rgba(255,250,240,${alpha})` : `rgba(85,72,58,${alpha})`;
+            ctx.fillRect(x, 0, 1.8, size);
+            bCtx.fillStyle = (x % 6 === 0) ? 'rgba(195,195,195,0.4)' : 'rgba(70,70,70,0.4)';
+            bCtx.fillRect(x, 0, 1.8, size);
+          }
+          // Pequenos nós de bouclé
+          for (let i = 0; i < 650; i++) {
+            const px = Math.random() * size, py = Math.random() * size;
+            ctx.fillStyle = i % 2 === 0 ? 'rgba(255,252,245,0.16)' : 'rgba(95,80,62,0.14)';
+            ctx.beginPath(); ctx.arc(px, py, 1.3, 0, Math.PI * 2); ctx.fill();
+            bCtx.fillStyle = 'rgba(230,230,230,0.45)';
+            bCtx.beginPath(); bCtx.arc(px, py, 1.3, 0, Math.PI * 2); bCtx.fill();
+          }
+
+          const map = new THREE.CanvasTexture(c);
+          map.wrapS = map.wrapT = THREE.RepeatWrapping;
+          map.repeat.set(0.14, 0.14);
+          const bumpMap = new THREE.CanvasTexture(b);
+          bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+          bumpMap.repeat.set(0.14, 0.14);
+          return { map, bumpMap };
+        }
+
+        // Pelagem preta curta realista com reflexos grafite/azulados + bumpMap de fios
+        function createBlackShortFurTextures() {
+          const size = 256;
+          const c = document.createElement('canvas');
+          c.width = size; c.height = size;
+          const ctx = c.getContext('2d');
+
+          const b = document.createElement('canvas');
+          b.width = size; b.height = size;
+          const bCtx = b.getContext('2d');
+
+          ctx.fillStyle = '#15181e';
+          ctx.fillRect(0, 0, size, size);
+          bCtx.fillStyle = '#686868';
+          bCtx.fillRect(0, 0, size, size);
+
+          for (let i = 0; i < 3400; i++) {
+            const x = Math.random() * size, y = Math.random() * size;
+            const dx = (Math.random() - 0.5) * 3.2;
+            const dy = 4 + Math.random() * 6;
+            ctx.strokeStyle = i % 5 === 0 ? 'rgba(96, 112, 138, 0.34)' : (i % 3 === 0 ? 'rgba(42, 48, 60, 0.55)' : 'rgba(8, 10, 14, 0.72)');
+            ctx.lineWidth = 1.05;
+            ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dx, y + dy); ctx.stroke();
+
+            bCtx.strokeStyle = i % 2 === 0 ? 'rgba(220,220,220,0.42)' : 'rgba(30,30,30,0.45)';
+            bCtx.lineWidth = 1.1;
+            bCtx.beginPath(); bCtx.moveTo(x, y); bCtx.lineTo(x + dx, y + dy); bCtx.stroke();
+          }
+
+          const map = new THREE.CanvasTexture(c);
+          map.wrapS = map.wrapT = THREE.RepeatWrapping;
+          map.repeat.set(3.5, 3.5);
+          const bumpMap = new THREE.CanvasTexture(b);
+          bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+          bumpMap.repeat.set(3.5, 3.5);
+          return { map, bumpMap };
+        }
+
+        const woodPresets = {
+          fume:   createWoodTextures('fume'),
+          freijo: createWoodTextures('freijo'),
+          pinus:  createWoodTextures('pinus')
+        };
+        const sarjaTex = createBrownSarjaTextures();
+        const feltTex = createBitumenFeltTextures();
+        const eucatexTex = createEucatexTextures();
+        const courvinBeigeTex = createDiamondCourvinTextures(true);
+        const courvinBlackTex = createDiamondCourvinTextures(false);
+
+        // Materiais PBR das 5 camadas (Padrão: Madeira Fumê Escuro + Sarja Marrom + Courvin Bege Médio)
+        const woodMat = new THREE.MeshStandardMaterial({
+          map: woodPresets.fume.map,
+          bumpMap: woodPresets.fume.bumpMap,
+          bumpScale: 0.32,
+          roughnessMap: woodPresets.fume.roughnessMap,
+          color: 0xffffff,
+          roughness: 0.62,
+          metalness: 0.04,
+          transparent: true,
+          opacity: 1.0
+        });
+
+        // Variação tonal natural entre ripas individuais (madeira maciça real)
+        const slatTintHexes = [0xffffff, 0xf0e6df, 0xe2d5cc, 0xd6c7bc, 0xf7efe8];
+        const slatWoodMats = slatTintHexes.map(hex => {
+          const m = woodMat.clone();
+          m.color = new THREE.Color(hex);
+          return m;
+        });
+
+        const sarjaMat = new THREE.MeshStandardMaterial({
+          map: sarjaTex.map,
+          bumpMap: sarjaTex.bumpMap,
+          bumpScale: 0.22,
+          color: 0xffffff,
+          roughness: 0.92,
+          transparent: true,
+          opacity: 1.0
+        });
+
+        const feltMat = new THREE.MeshStandardMaterial({
+          map: feltTex.map,
+          bumpMap: feltTex.bumpMap,
+          bumpScale: 0.32,
+          color: 0x334155,
+          emissive: 0x0f172a,
+          emissiveIntensity: 0.15,
+          roughness: 0.96,
+          transparent: true,
+          opacity: 1.0
+        });
+
+        const eucatexMat = new THREE.MeshStandardMaterial({
+          map: eucatexTex.map,
+          bumpMap: eucatexTex.bumpMap,
+          bumpScale: 0.16,
+          color: 0xffffff,
+          roughness: 0.78,
+          metalness: 0.02,
+          transparent: true,
+          opacity: 1.0
+        });
+
+        // Courvin Diamante BEGE como padrão inicial
+        const courvinMat = new THREE.MeshStandardMaterial({
+          map: courvinBeigeTex.map,
+          bumpMap: courvinBeigeTex.bumpMap,
+          bumpScale: 0.95,
+          roughnessMap: courvinBeigeTex.roughnessMap,
+          color: 0xffffff,
+          roughness: 0.55,
+          metalness: 0.04,
+          transparent: true,
+          opacity: 1.0
+        });
+
+        const rubberMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.88 });
+        const stainlessMat = new THREE.MeshStandardMaterial({ color: 0xdbe3ec, roughness: 0.22, metalness: 0.9, side: THREE.DoubleSide });
+        const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35, metalness: 0.82 });
+        const brassPinMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.25, metalness: 0.85 });
+        const acrylicMat = new THREE.MeshPhysicalMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.36, roughness: 0.08, side: THREE.DoubleSide });
+        const chicaneMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4, metalness: 0.2, transparent: true, opacity: 0.88 });
+
+        // =====================================================================
+        // 3. DIMENSÕES E CONSTRUTORES DA PAREDE EM 5 CAMADAS (TOTAL = 2,7 CM)
+        // =====================================================================
+        const DIM = {
+          baseRx: 54.0,     // 108 cm
+          baseRz: 39.0,     // 78 cm
+          baseThick: 2.5,   // 2,5 cm
+          baseLift: 3.5,    // 3,5 cm pés / rodinhas
+          wallH: 42.0,      // 42 cm altura livre interna
+          slatThick: 1.0,   // 10 mm
+          slatWidth: 2.4    // 2,4 cm largura de cada ripa
+        };
+
+        const floorY = DIM.baseLift + DIM.baseThick; // 6.0 cm
+        const houseGroup = new THREE.Group();
+        scene.add(houseGroup);
+
+        // Arrays para controlar visibilidade individual das 5 camadas
+        const layerBuckets = { l1: [], l2: [], l3: [], l4: [], l5: [] };
+        let totalSlatCount = 0;
+
+        // Helper: ponto + tangente + normal externa em uma curva f(t)
+        function sampleCurve(curveFn, t) {
+          const c = curveFn(t);
+          const eps = 0.002;
+          const p1 = curveFn(Math.max(0, t - eps));
+          const p2 = curveFn(Math.min(1, t + eps));
+          let tx = p2.x - p1.x, tz = p2.z - p1.z;
+          const len = Math.hypot(tx, tz) || 1;
+          tx /= len; tz /= len;
+          return { x: c.x, z: c.z, tx, tz, nx: tz, nz: -tx };
+        }
+
+        // Construtor de camada contínua curva (Sarja, Feltro, Eucatex, Courvin, Acrílico)
+        function createCurvedLayerMesh(curveFn, tStart, tEnd, yBottom, yTop, radialCenter, thickness, material, steps, uvScale) {
+          const halfT = thickness / 2;
+          const outerOff = radialCenter + halfT;
+          const innerOff = radialCenter - halfT;
+          const positions = [], uvs = [], indices = [];
+          const outerPts = [], innerPts = [], arcLens = [0];
+
+          for (let i = 0; i <= steps; i++) {
+            const t = tStart + (i / steps) * (tEnd - tStart);
+            const s = sampleCurve(curveFn, t);
+            outerPts.push({ x: s.x + s.nx * outerOff, z: s.z + s.nz * outerOff });
+            innerPts.push({ x: s.x + s.nx * innerOff, z: s.z + s.nz * innerOff });
+            if (i > 0) {
+              arcLens.push(arcLens[i - 1] + Math.hypot(outerPts[i].x - outerPts[i - 1].x, outerPts[i].z - outerPts[i - 1].z));
+            }
+          }
+
+          function pushQuad(p0, p1, p2, p3, u0, u1, v0, v1) {
+            const base = positions.length / 3;
+            positions.push(...p0, ...p1, ...p2, ...p3);
+            uvs.push(u0, v0, u1, v0, u1, v1, u0, v1);
+            indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+          }
+
+          const sc = uvScale || 0.04;
+          for (let i = 0; i < steps; i++) {
+            const u0 = arcLens[i] * sc, u1 = arcLens[i + 1] * sc;
+            const v0 = (yBottom - floorY) * sc, v1 = (yTop - floorY) * sc;
+            const o0 = outerPts[i], o1 = outerPts[i + 1];
+            const i0 = innerPts[i], i1 = innerPts[i + 1];
+
+            pushQuad([o0.x, yBottom, o0.z], [o1.x, yBottom, o1.z], [o1.x, yTop, o1.z], [o0.x, yTop, o0.z], u0, u1, v0, v1);
+            pushQuad([i1.x, yBottom, i1.z], [i0.x, yBottom, i0.z], [i0.x, yTop, i0.z], [i1.x, yTop, i1.z], u0, u1, v0, v1);
+            pushQuad([o0.x, yTop, o0.z], [o1.x, yTop, o1.z], [i1.x, yTop, i1.z], [i0.x, yTop, i0.z], u0, u1, 0, thickness * sc);
+            pushQuad([i0.x, yBottom, i0.z], [i1.x, yBottom, i1.z], [o1.x, yBottom, o1.z], [o0.x, yBottom, o0.z], u0, u1, 0, thickness * sc);
+          }
+
+          const oS = outerPts[0], iS = innerPts[0];
+          pushQuad([iS.x, yBottom, iS.z], [oS.x, yBottom, oS.z], [oS.x, yTop, oS.z], [iS.x, yTop, iS.z], 0, thickness * sc, 0, (yTop - yBottom) * sc);
+          const oE = outerPts[steps], iE = innerPts[steps];
+          pushQuad([oE.x, yBottom, oE.z], [iE.x, yBottom, iE.z], [iE.x, yTop, iE.z], [oE.x, yTop, oE.z], 0, thickness * sc, 0, (yTop - yBottom) * sc);
+
+          const geom = new THREE.BufferGeometry();
+          geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+          geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+          geom.setIndex(indices);
+          geom.computeVertexNormals();
+
+          const mesh = new THREE.Mesh(geom, material);
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          return mesh;
+        }
+
+        // Construtor de Ripas Individuais de 1 cm de espessura contornando a curva
+        function createSlatsAlongCurve(curveFn, tStart, tEnd, yBottom, yTop, radialCenter, countForStats) {
+          const group = new THREE.Group();
+          const samples = 60;
+          const pts = [];
+          let arcLen = 0;
+          for (let i = 0; i <= samples; i++) {
+            const t = tStart + (i / samples) * (tEnd - tStart);
+            const s = sampleCurve(curveFn, t);
+            const px = s.x + s.nx * radialCenter;
+            const pz = s.z + s.nz * radialCenter;
+            if (i > 0) arcLen += Math.hypot(px - pts[i - 1].x, pz - pts[i - 1].z);
+            pts.push({ t, x: px, z: pz, tx: s.tx, tz: s.tz, nx: s.nx, nz: s.nz });
+          }
+
+          const numSlats = Math.max(1, Math.round(arcLen / DIM.slatWidth));
+          if (countForStats) totalSlatCount += numSlats;
+
+          const slatW = (arcLen / numSlats) - 0.14;
+          const slatH = yTop - yBottom;
+          const slatGeom = new THREE.BoxGeometry(Math.max(0.4, slatW), slatH, DIM.slatThick);
+
+          for (let i = 0; i < numSlats; i++) {
+            const frac = (i + 0.5) / numSlats;
+            const t = tStart + frac * (tEnd - tStart);
+            const s = sampleCurve(curveFn, t);
+            // Alterna sutilmente o tom entre ripas vizinhas
+            const matVariant = slatWoodMats[(i * 7 + Math.floor(t * 13)) % slatWoodMats.length];
+            const mesh = new THREE.Mesh(slatGeom, matVariant);
+            mesh.position.set(
+              s.x + s.nx * radialCenter,
+              yBottom + slatH / 2,
+              s.z + s.nz * radialCenter
+            );
+            mesh.rotation.y = Math.atan2(-s.tz, s.tx);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            group.add(mesh);
+          }
+          return group;
+        }
+
+        // Constrói um segmento completo da parede em 5 camadas (suporta recuo em degraus para modo Peel-back)
+        function buildFiveLayerWall(curveFn, tStart, tEnd, yBottom, height, steps, peelOffsets, countStats) {
+          const group = new THREE.Group();
+          const yTop = yBottom + height;
+          const p = peelOffsets || { l1: 0, l2: 0, l3: 0, l4: 0, l5: 0 };
+
+          // Camada 1: Ripas Madeira 1,0 cm (+0.85)
+          const t1Start = Math.min(tEnd - 0.01, tStart + p.l1);
+          const l1 = createSlatsAlongCurve(curveFn, t1Start, tEnd, yBottom, yTop, 0.85, countStats);
+          layerBuckets.l1.push(l1);
+          group.add(l1);
+
+          // Camada 2: Tecido Sarja Marrom 1 mm (+0.30)
+          const t2Start = Math.min(tEnd - 0.01, tStart + p.l2);
+          const l2 = createCurvedLayerMesh(curveFn, t2Start, tEnd, yBottom + 0.05, yTop - 0.05, 0.30, 0.10, sarjaMat, steps, 0.05);
+          layerBuckets.l2.push(l2);
+          group.add(l2);
+
+          // Camada 3: Feltro Betumado 7 mm (-0.10)
+          const t3Start = Math.min(tEnd - 0.01, tStart + p.l3);
+          const l3 = createCurvedLayerMesh(curveFn, t3Start, tEnd, yBottom + 0.08, yTop - 0.08, -0.10, 0.70, feltMat, steps, 0.045);
+          layerBuckets.l3.push(l3);
+          group.add(l3);
+
+          // Camada 4: Lâmina Eucatex 3 mm (-0.60)
+          const t4Start = Math.min(tEnd - 0.01, tStart + p.l4);
+          const l4 = createCurvedLayerMesh(curveFn, t4Start, tEnd, yBottom + 0.04, yTop - 0.04, -0.60, 0.30, eucatexMat, steps, 0.03);
+          layerBuckets.l4.push(l4);
+          group.add(l4);
+
+          // Camada 5: Courvin Diamante 6 mm (-1.05)
+          const t5Start = Math.min(tEnd - 0.01, tStart + p.l5);
+          const l5 = createCurvedLayerMesh(curveFn, t5Start, tEnd, yBottom, yTop, -1.05, 0.60, courvinMat, steps, 0.042);
+          layerBuckets.l5.push(l5);
+          group.add(l5);
+
+          return group;
+        }
+
+        // =====================================================================
+        // 4. BASE OVAL CONTÍNUA (108x78 cm) + PÉS DE BORRACHA / RODINHAS
+        // =====================================================================
+        function createEllipticalPlate(rx, rz, thickness, mat) {
+          const shape = new THREE.Shape();
+          shape.absellipse(0, 0, rx, rz, 0, Math.PI * 2, false, 0);
+          const geom = new THREE.ExtrudeGeometry(shape, {
+            depth: thickness,
+            bevelEnabled: true,
+            bevelSegments: 2,
+            steps: 1,
+            bevelSize: 0.2,
+            bevelThickness: 0.2,
+            curveSegments: 96
+          });
+          geom.rotateX(Math.PI / 2);
+          const mesh = new THREE.Mesh(geom, mat);
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          return mesh;
+        }
+
+        const basePlate = createEllipticalPlate(DIM.baseRx, DIM.baseRz, DIM.baseThick, woodMat);
+        basePlate.position.y = floorY;
+        houseGroup.add(basePlate);
+
+        // Pés de borracha discretos (3,5 cm)
+        const feetGroup = new THREE.Group();
+        houseGroup.add(feetGroup);
+        const footGeom = new THREE.CylinderGeometry(2.3, 2.7, DIM.baseLift, 20);
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2;
+          const foot = new THREE.Mesh(footGeom, rubberMat);
+          foot.position.set(Math.cos(ang) * (DIM.baseRx - 8), DIM.baseLift / 2, Math.sin(ang) * (DIM.baseRz - 7));
+          foot.castShadow = true;
+          feetGroup.add(foot);
+        }
+
+        // Rodinhas giratórias (alternável)
+        const castersGroup = new THREE.Group();
+        castersGroup.visible = false;
+        houseGroup.add(castersGroup);
+        [[-32, -20], [32, -20], [-32, 20], [32, 20]].forEach(([cx, cz]) => {
+          const c = new THREE.Group();
+          c.position.set(cx, 0, cz);
+          const plate = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 0.45, 16), darkMetalMat);
+          plate.position.y = DIM.baseLift - 0.22;
+          const fork = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.9, 2.6), darkMetalMat);
+          fork.position.y = DIM.baseLift - 1.35;
+          const wheel = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.45, 1.35, 20), rubberMat);
+          wheel.rotation.z = Math.PI / 2;
+          wheel.position.y = 1.45;
+          wheel.castShadow = true;
+          c.add(plate, fork, wheel);
+          castersGroup.add(c);
+        });
+
+        // =====================================================================
+        // 5. SAÍDA DE AR: CHICANE ACÚSTICA NA BASE ELEVADA
+        // =====================================================================
+        const chicaneGroup = new THREE.Group();
+        houseGroup.add(chicaneGroup);
+
+        const floorGrille = new THREE.Group();
+        floorGrille.position.set(-4.0, floorY + 0.12, -23.0);
+        chicaneGroup.add(floorGrille);
+        floorGrille.add(new THREE.Mesh(new THREE.BoxGeometry(16.0, 0.22, 6.2), darkMetalMat));
+        for (let i = -2; i <= 2; i++) {
+          const slot = new THREE.Mesh(new THREE.BoxGeometry(14.0, 0.28, 0.55), rubberMat);
+          slot.position.set(0, 0.04, i * 1.0);
+          floorGrille.add(slot);
+        }
+
+        const underBox = new THREE.Mesh(new THREE.BoxGeometry(26.0, 2.6, 13.0), chicaneMat);
+        underBox.position.set(-4.0, DIM.baseLift - 1.3, -21.0);
+        chicaneGroup.add(underBox);
+
+        const baffle1 = new THREE.Mesh(new THREE.BoxGeometry(14.0, 2.2, 0.7), darkMetalMat);
+        baffle1.position.set(-8.0, DIM.baseLift - 1.3, -23.2);
+        const baffle2 = new THREE.Mesh(new THREE.BoxGeometry(14.0, 2.2, 0.7), darkMetalMat);
+        baffle2.position.set(0.0, DIM.baseLift - 1.3, -18.8);
+        const outletRim = new THREE.Mesh(new THREE.BoxGeometry(12.0, 0.6, 4.5), rubberMat);
+        outletRim.position.set(2.0, 0.55, -16.5);
+        chicaneGroup.add(baffle1, baffle2, outletRim);
+
+        // =====================================================================
+        // 6. PAREDE EXTERNA FIXA EM 5 CAMADAS (DOBRADIÇA MAIS AO CENTRO)
+        // =====================================================================
+        const OUTER_ARC = {
+          cx: -6.0,
+          cz: 0.0,
+          rx: 42.5,
+          rz: 32.5,
+          thetaStart: 0.615 * Math.PI, // Frente-esquerda em ~(-21.0, +30.4)
+          thetaEnd: 2.24 * Math.PI     // Avança na frente-direita até ~(+25.0, +22.2)
+        };
+
+        function outerWallCurve(t) {
+          const th = OUTER_ARC.thetaStart + t * (OUTER_ARC.thetaEnd - OUTER_ARC.thetaStart);
+          return {
+            x: OUTER_ARC.cx + OUTER_ARC.rx * Math.cos(th),
+            z: OUTER_ARC.cz + OUTER_ARC.rz * Math.sin(th)
+          };
+        }
+
+        const outerWallAssembled = buildFiveLayerWall(outerWallCurve, 0, 1, floorY, DIM.wallH, 84, null, true);
+        houseGroup.add(outerWallAssembled);
+
+        const outerWallPeeled = buildFiveLayerWall(
+          outerWallCurve, 0, 1, floorY, DIM.wallH, 84,
+          { l1: 0.22, l2: 0.165, l3: 0.11, l4: 0.055, l5: 0.0 },
+          false
+        );
+        outerWallPeeled.visible = false;
+        houseGroup.add(outerWallPeeled);
+
+        // =====================================================================
+        // 7. PORTA CURVA MAIS COMPACTA + DOBRADIÇA PIVOTANTE MAIS AO CENTRO
+        // =====================================================================
+        const hingePt = outerWallCurve(1.0); // ~(+25.0, +22.2)
+
+        const doorCurve3D = new THREE.CubicBezierCurve3(
+          new THREE.Vector3(hingePt.x, 0, hingePt.z),
+          new THREE.Vector3(12.0, 0, 26.5),
+          new THREE.Vector3(-8.0, 0, 23.0),
+          new THREE.Vector3(-22.0, 0, 3.5)
+        );
+        function doorCurve(t) {
+          const p = doorCurve3D.getPoint(t);
+          return { x: p.x, z: p.z };
+        }
+
+        const doorPivotGroup = new THREE.Group();
+        doorPivotGroup.position.set(hingePt.x, 0, hingePt.z);
+        houseGroup.add(doorPivotGroup);
+
+        const doorLocalGroup = new THREE.Group();
+        doorLocalGroup.position.set(-hingePt.x, 0, -hingePt.z);
+        doorPivotGroup.add(doorLocalGroup);
+
+        // Opção A: Porta com Janela Panorâmica de Acrílico
+        const doorWindowGroup = new THREE.Group();
+        doorLocalGroup.add(doorWindowGroup);
+
+        const winT0 = 0.16, winT1 = 0.74;
+        const winBotY = floorY + 14.5, winTopY = floorY + 26.5;
+        doorWindowGroup.add(
+          buildFiveLayerWall(doorCurve, 0.02, winT0, floorY, DIM.wallH, 10, null, true),
+          buildFiveLayerWall(doorCurve, winT1, 1.0, floorY, DIM.wallH, 12, null, true),
+          buildFiveLayerWall(doorCurve, winT0, winT1, floorY, winBotY - floorY, 24, null, false),
+          buildFiveLayerWall(doorCurve, winT0, winT1, winTopY, (floorY + DIM.wallH) - winTopY, 24, null, false),
+          createCurvedLayerMesh(doorCurve, winT0, winT1, winBotY, winTopY, 0.5, 0.25, acrylicMat, 22, 0.03),
+          createCurvedLayerMesh(doorCurve, winT0, winT1, winBotY, winTopY, -0.5, 0.25, acrylicMat, 22, 0.03)
+        );
+
+        // Opção B: Porta Fechada (Ripada em 5 camadas)
+        const doorSolidGroup = buildFiveLayerWall(doorCurve, 0.02, 1.0, floorY, DIM.wallH, 44, null, false);
+        doorSolidGroup.visible = false;
+        doorLocalGroup.add(doorSolidGroup);
+
+        // Sarrafo maciço vertical na borda da dobradiça
+        const stilePt = sampleCurve(doorCurve, 0.015);
+        const hingeStile = new THREE.Mesh(new THREE.BoxGeometry(2.6, DIM.wallH - 0.4, 2.7), woodMat);
+        hingeStile.position.set(stilePt.x, floorY + DIM.wallH / 2, stilePt.z);
+        hingeStile.rotation.y = Math.atan2(-stilePt.tz, stilePt.tx);
+        doorLocalGroup.add(hingeStile);
+
+        // Dobradiça Pivotante Embutida em Aço Inox Escovado (base e topo + pino pivô)
+        const hingeAngleY = Math.atan2(-stilePt.tz, stilePt.tx);
+        [floorY + 0.18, floorY + DIM.wallH - 0.18].forEach(py => {
+          const plate = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.34, 2.0), stainlessMat);
+          plate.position.set(hingePt.x - Math.cos(hingeAngleY) * 1.4, py, hingePt.z + Math.sin(hingeAngleY) * 1.4);
+          plate.rotation.y = hingeAngleY;
+          houseGroup.add(plate);
+
+          const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 1.8, 16), stainlessMat);
+          pin.position.set(hingePt.x, py, hingePt.z);
+          houseGroup.add(pin);
+        });
+
+        // Fecho magnético discreto na ponta esquerda da porta
+        const doorLeftTip = doorCurve(0.98);
+        const magDoorPlate = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.35, 1.2), stainlessMat);
+        magDoorPlate.position.set(doorLeftTip.x, floorY + DIM.wallH - 0.2, doorLeftTip.z);
+        doorLocalGroup.add(magDoorPlate);
+
+        // Atualiza contador estimado de ripas no badge
+        document.getElementById('slat-count-badge').textContent = `~${totalSlatCount + 12} un.`;
+
+        // =====================================================================
+        // 8. CAMINHA ACONCHEGANTE + SHIH-TZU PRETO DE PELO CURTO REALISTA
+        // =====================================================================
+        const dogGroup = new THREE.Group();
+        dogGroup.position.set(-1.5, floorY, -4.0);
+        dogGroup.rotation.y = 0.42;
+        houseGroup.add(dogGroup);
+
+        // Caminha bege/cinza aconchegante com textura bouclé
+        const bedTex = createLinenBoucleTextures('#c7beb0');
+        const bedMat = new THREE.MeshStandardMaterial({
+          map: bedTex.map,
+          bumpMap: bedTex.bumpMap,
+          bumpScale: 0.25,
+          roughness: 0.92
+        });
+        const bedBase = new THREE.Mesh(new THREE.CylinderGeometry(16.2, 17.4, 2.3, 40), bedMat);
+        bedBase.scale.set(1.14, 1, 0.92);
+        bedBase.position.y = 1.15;
+        bedBase.receiveShadow = true;
+        dogGroup.add(bedBase);
+
+        const bedRim = new THREE.Mesh(new THREE.TorusGeometry(15.6, 1.55, 16, 48), bedMat);
+        bedRim.rotation.x = Math.PI / 2;
+        bedRim.scale.set(1.14, 0.92, 1);
+        bedRim.position.y = 2.25;
+        bedRim.castShadow = true;
+        bedRim.receiveShadow = true;
+        dogGroup.add(bedRim);
+
+        // Materiais realistas do Shih-Tzu preto de pelo curto
+        const blackFurTex = createBlackShortFurTextures();
+        const blackFurMat = new THREE.MeshStandardMaterial({
+          map: blackFurTex.map,
+          bumpMap: blackFurTex.bumpMap,
+          bumpScale: 0.38,
+          color: 0x1a1e26,
+          roughness: 0.72,
+          metalness: 0.08
+        });
+        const darkBeardMat = new THREE.MeshStandardMaterial({
+          map: blackFurTex.map,
+          bumpMap: blackFurTex.bumpMap,
+          bumpScale: 0.48,
+          color: 0x262c38,
+          roughness: 0.78,
+          metalness: 0.05
+        });
+        const noseMat = new THREE.MeshPhysicalMaterial({
+          color: 0x07090d,
+          roughness: 0.16,
+          metalness: 0.05,
+          clearcoat: 0.85,
+          clearcoatRoughness: 0.18
+        });
+        const irisMat = new THREE.MeshStandardMaterial({ color: 0x2b1508, roughness: 0.22 });
+        const corneaMat = new THREE.MeshPhysicalMaterial({
+          color: 0x050608,
+          roughness: 0.04,
+          metalness: 0.05,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.03
+        });
+        const catchMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        const tongueMat = new THREE.MeshStandardMaterial({ color: 0xd97a8b, roughness: 0.42 });
+        const padMat = new THREE.MeshStandardMaterial({ color: 0x1a181c, roughness: 0.85 });
+
+        // Grupo do tronco (para animação suave de respiração)
+        const dogTorsoGroup = new THREE.Group();
+        dogTorsoGroup.position.set(0, 0, 0);
+        dogGroup.add(dogTorsoGroup);
+
+        // Peito, costelas, lombar, ombros e quadris com proporções naturais
+        const ribcage = new THREE.Mesh(new THREE.SphereGeometry(6.2, 26, 20), blackFurMat);
+        ribcage.scale.set(1.28, 0.84, 0.94);
+        ribcage.position.set(1.6, 6.7, 0.1);
+        ribcage.castShadow = true;
+
+        const shoulders = new THREE.Mesh(new THREE.SphereGeometry(5.1, 22, 18), blackFurMat);
+        shoulders.scale.set(1.02, 0.86, 0.92);
+        shoulders.position.set(5.2, 7.2, 0.35);
+        shoulders.castShadow = true;
+
+        const lumbar = new THREE.Mesh(new THREE.SphereGeometry(5.3, 22, 18), blackFurMat);
+        lumbar.scale.set(1.18, 0.76, 0.88);
+        lumbar.position.set(-3.4, 6.2, -0.15);
+        lumbar.castShadow = true;
+
+        const hips = new THREE.Mesh(new THREE.SphereGeometry(5.7, 24, 18), blackFurMat);
+        hips.scale.set(1.12, 0.80, 0.94);
+        hips.position.set(-7.1, 6.0, -0.35);
+        hips.castShadow = true;
+
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 4.1, 4.5, 20), blackFurMat);
+        neck.position.set(6.8, 9.6, 0.85);
+        neck.rotation.z = -0.35;
+        dogTorsoGroup.add(ribcage, shoulders, lumbar, hips, neck);
+
+        // Patas dianteiras estendidas com dedinhos esculpidos e almofadinhas
+        function createFrontPaw(x, y, z, rotY) {
+          const pGroup = new THREE.Group();
+          pGroup.position.set(x, y, z);
+          pGroup.rotation.y = rotY;
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.55, 7.6, 16), blackFurMat);
+          leg.rotation.z = Math.PI / 2;
+          leg.castShadow = true;
+          const wrist = new THREE.Mesh(new THREE.SphereGeometry(1.45, 14, 12), blackFurMat);
+          wrist.position.set(3.8, -0.1, 0);
+          pGroup.add(leg, wrist);
+          // Dedinhos (3 dedos frontais + almofadinha)
+          [-0.7, 0, 0.7].forEach((dz, idx) => {
+            const toe = new THREE.Mesh(new THREE.SphereGeometry(0.68, 12, 10), blackFurMat);
+            toe.scale.set(1.35, 0.85, 0.85);
+            toe.position.set(4.7 + (idx === 1 ? 0.25 : 0), -0.35, dz);
+            pGroup.add(toe);
+          });
+          const pad = new THREE.Mesh(new THREE.SphereGeometry(0.95, 10, 8), padMat);
+          pad.scale.set(1.0, 0.35, 1.1);
+          pad.position.set(4.1, -1.05, 0);
+          pGroup.add(pad);
+          return pGroup;
+        }
+        dogGroup.add(
+          createFrontPaw(8.6, 3.4, -2.0, -0.18),
+          createFrontPaw(9.1, 3.6, 2.3, 0.22)
+        );
+
+        // Patas traseiras recolhidas junto aos quadris
+        [-4.2, 3.6].forEach(hz => {
+          const thigh = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 14), blackFurMat);
+          thigh.scale.set(1.25, 0.72, 0.72);
+          thigh.position.set(-7.2, 4.1, hz);
+          thigh.castShadow = true;
+          const hindPaw = new THREE.Mesh(new THREE.SphereGeometry(1.5, 14, 12), blackFurMat);
+          hindPaw.scale.set(1.45, 0.65, 0.9);
+          hindPaw.position.set(-4.3, 3.1, hz * 1.05);
+          dogGroup.add(thigh, hindPaw);
+        });
+
+        // Cabeça bem moldada de Shih-Tzu (braquicefálico suave)
+        const dogHeadGroup = new THREE.Group();
+        dogHeadGroup.position.set(8.4, 12.2, 1.15);
+        dogHeadGroup.rotation.set(0.06, -0.22, -0.05);
+        dogGroup.add(dogHeadGroup);
+
+        const cranium = new THREE.Mesh(new THREE.SphereGeometry(4.25, 26, 22), blackFurMat);
+        cranium.scale.set(0.96, 0.98, 1.04);
+        cranium.castShadow = true;
+
+        // Testa arredondada + bochechas peludinhas
+        const cheekL = new THREE.Mesh(new THREE.SphereGeometry(2.15, 16, 14), darkBeardMat);
+        cheekL.position.set(2.5, -1.0, 2.15);
+        const cheekR = new THREE.Mesh(new THREE.SphereGeometry(2.15, 16, 14), darkBeardMat);
+        cheekR.position.set(2.5, -1.0, -2.15);
+
+        // Focinho curto + bigodinho/barba curta texturizada
+        const muzzle = new THREE.Mesh(new THREE.SphereGeometry(1.9, 18, 16), darkBeardMat);
+        muzzle.scale.set(0.75, 0.78, 1.18);
+        muzzle.position.set(3.85, -0.78, 0);
+
+        const beard = new THREE.Mesh(new THREE.SphereGeometry(1.65, 16, 14), darkBeardMat);
+        beard.scale.set(0.85, 0.72, 1.15);
+        beard.position.set(3.55, -2.05, 0);
+
+        // Trufa (nariz) brilhante com narinas sutis
+        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.72, 16, 14), noseMat);
+        nose.scale.set(0.85, 0.72, 1.18);
+        nose.position.set(5.05, -0.25, 0);
+
+        const nostrilL = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), padMat);
+        nostrilL.position.set(5.55, -0.32, 0.28);
+        const nostrilR = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), padMat);
+        nostrilR.position.set(5.55, -0.32, -0.28);
+
+        // Linguinha rosada muito discreta
+        const tongue = new THREE.Mesh(new THREE.SphereGeometry(0.52, 12, 10), tongueMat);
+        tongue.scale.set(1.15, 0.35, 0.85);
+        tongue.position.set(4.55, -1.55, 0);
+
+        dogHeadGroup.add(cranium, cheekL, cheekR, muzzle, beard, nose, nostrilL, nostrilR, tongue);
+
+        // Olhos expressivos com íris marrom-escura, córnea brilhante, pálpebras e catchlight
+        [1.75, -1.75].forEach(ez => {
+          const eyeGroup = new THREE.Group();
+          eyeGroup.position.set(3.75, 0.62, ez);
+          const iris = new THREE.Mesh(new THREE.SphereGeometry(0.68, 16, 14), irisMat);
+          const cornea = new THREE.Mesh(new THREE.SphereGeometry(0.72, 16, 14), corneaMat);
+          cornea.position.x = 0.08;
+          const gl = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), catchMat);
+          gl.position.set(0.72, 0.22, ez > 0 ? 0.14 : -0.14);
+          const eyelid = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.14, 8, 16, Math.PI), blackFurMat);
+          eyelid.rotation.y = Math.PI / 2;
+          eyelid.position.x = 0.06;
+          eyeGroup.add(iris, cornea, gl, eyelid);
+          dogHeadGroup.add(eyeGroup);
+        });
+
+        // Orelhas caídas macias em camadas
+        function createEar(sideSign) {
+          const eGroup = new THREE.Group();
+          eGroup.position.set(0.25, -0.8, sideSign * 3.95);
+          eGroup.rotation.x = sideSign * 0.22;
+          const upperEar = new THREE.Mesh(new THREE.SphereGeometry(1.75, 16, 14), blackFurMat);
+          upperEar.scale.set(0.58, 1.35, 0.85);
+          const lowerEar = new THREE.Mesh(new THREE.SphereGeometry(1.55, 14, 12), darkBeardMat);
+          lowerEar.scale.set(0.52, 1.25, 0.8);
+          lowerEar.position.set(0.15, -1.85, sideSign * 0.25);
+          eGroup.add(upperEar, lowerEar);
+          return eGroup;
+        }
+        dogHeadGroup.add(createEar(1), createEar(-1));
+
+        // Cauda felpuda enrolada sobre o dorso (grupo animado)
+        const dogTailGroup = new THREE.Group();
+        dogTailGroup.position.set(-10.5, 7.2, -0.3);
+        dogGroup.add(dogTailGroup);
+
+        const tailCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0, 0, 0),
+          new THREE.Vector3(-2.3, 2.7, 0.25),
+          new THREE.Vector3(-0.2, 5.0, 0.6),
+          new THREE.Vector3(2.2, 4.4, 0.35)
+        ]);
+        const tailMesh = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 18, 1.32, 12, false), blackFurMat);
+        tailMesh.castShadow = true;
+        dogTailGroup.add(tailMesh);
+
+        // =====================================================================
+        // 9. TAMPA OVAL + TETO COURVIN BEGE + LED + BATENTE 68° + ALMOFADA CAPITONÊ BEGE
+        // =====================================================================
+        const roofGroup = new THREE.Group();
+        roofGroup.position.y = floorY + DIM.wallH;
+        houseGroup.add(roofGroup);
+
+        const topPlate = createEllipticalPlate(DIM.baseRx, DIM.baseRz, DIM.baseThick, woodMat);
+        topPlate.position.y = DIM.baseThick;
+        roofGroup.add(topPlate);
+
+        // Teto interno em Courvin Diamante
+        const ceilingShape = new THREE.Shape();
+        ceilingShape.absellipse(OUTER_ARC.cx, 0, OUTER_ARC.rx - 1.5, OUTER_ARC.rz - 1.5, 0, Math.PI * 2, false, 0);
+        const ceilingGeom = new THREE.ShapeGeometry(ceilingShape, 64);
+        ceilingGeom.rotateX(Math.PI / 2);
+        const cPos = ceilingGeom.attributes.position;
+        const cUvs = [];
+        for (let i = 0; i < cPos.count; i++) cUvs.push(cPos.getX(i) * 0.042, cPos.getZ(i) * 0.042);
+        ceilingGeom.setAttribute('uv', new THREE.Float32BufferAttribute(cUvs, 2));
+        const ceilingMesh = new THREE.Mesh(ceilingGeom, courvinMat);
+        ceilingMesh.position.y = -0.15;
+        roofGroup.add(ceilingMesh);
+
+        // Fecho magnético sob a tampa
+        const magRoofCatch = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.7, 1.4), darkMetalMat);
+        magRoofCatch.position.set(doorLeftTip.x, -0.45, doorLeftTip.z);
+        roofGroup.add(magRoofCatch);
+
+        // LED branco quente embutido
+        const ledStripMat = new THREE.MeshStandardMaterial({ color: 0xfff3d6, emissive: 0xffd166, emissiveIntensity: 1.6, roughness: 0.2 });
+        const ledChannel = new THREE.Mesh(new THREE.BoxGeometry(22, 0.65, 2.4), rubberMat);
+        ledChannel.position.set(1.0, -0.4, -2.5);
+        const ledDiffuser = new THREE.Mesh(new THREE.BoxGeometry(20.6, 0.4, 1.7), ledStripMat);
+        ledDiffuser.position.set(1.0, -0.68, -2.5);
+        const interiorLedLight = new THREE.PointLight(0xffdf9e, 1.65, 108, 1.4);
+        interiorLedLight.position.set(1.0, -3.2, -2.5);
+        roofGroup.add(ledChannel, ledDiffuser, interiorLedLight);
+
+        // Batente limitador de 68° sob a tampa
+        const MAX_DOOR_DEG = 68;
+        const maxRad = THREE.MathUtils.degToRad(MAX_DOOR_DEG);
+        const sampleDoorPt = doorCurve(0.35);
+        const relX = sampleDoorPt.x - hingePt.x, relZ = sampleDoorPt.z - hingePt.z;
+        const stopperX = hingePt.x + relX * Math.cos(maxRad) + relZ * Math.sin(maxRad);
+        const stopperZ = hingePt.z - relX * Math.sin(maxRad) + relZ * Math.cos(maxRad);
+        const stopperPeg = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.15, 2.8, 16), rubberMat);
+        stopperPeg.position.set(stopperX, -1.4, stopperZ);
+        roofGroup.add(stopperPeg);
+        // Almofada-banco no topo usando a MESMA textura PBR de Courvin Diamante do forro interno
+        const benchCushionGroup = new THREE.Group();
+        benchCushionGroup.position.y = DIM.baseThick;
+        roofGroup.add(benchCushionGroup);
+
+        const benchMat = new THREE.MeshStandardMaterial({
+          map: courvinBeigeTex.map,
+          bumpMap: courvinBeigeTex.bumpMap,
+          bumpScale: 1.05,
+          roughnessMap: courvinBeigeTex.roughnessMap,
+          color: 0xffffff,
+          roughness: 0.56,
+          metalness: 0.04
+        });
+
+        const cushionRx = DIM.baseRx - 2.2;
+        const cushionRz = DIM.baseRz - 2.2;
+        const cushionShape = new THREE.Shape();
+        cushionShape.absellipse(0, 0, cushionRx, cushionRz, 0, Math.PI * 2, false, 0);
+        const cushionGeom = new THREE.ExtrudeGeometry(cushionShape, {
+          depth: 4.5, bevelEnabled: true, bevelSegments: 5, steps: 1, bevelSize: 1.2, bevelThickness: 1.1, curveSegments: 80
+        });
+        cushionGeom.rotateX(Math.PI / 2);
+
+        // Escala as UVs planares/laterais na mesma proporção do forro interno (0.042) para losangos nítidos e sem esticar
+        const cushionUv = cushionGeom.attributes.uv;
+        for (let i = 0; i < cushionUv.count; i++) {
+          cushionUv.setXY(i, cushionUv.getX(i) * 0.042, cushionUv.getY(i) * 0.042);
+        }
+        cushionUv.needsUpdate = true;
+
+        const benchCushionMesh = new THREE.Mesh(cushionGeom, benchMat);
+        benchCushionMesh.position.y = 5.6;
+        benchCushionMesh.castShadow = true;
+        benchCushionMesh.receiveShadow = true;
+        benchCushionGroup.add(benchCushionMesh);
+
+        // Costura de debrum (vivo / piping) na borda superior da elipse para acabamento realista de estofaria
+        const pipingPts = [];
+        const pipingSegs = 96;
+        for (let i = 0; i < pipingSegs; i++) {
+          const ang = (i / pipingSegs) * Math.PI * 2;
+          pipingPts.push(new THREE.Vector3(Math.cos(ang) * (cushionRx + 0.35), 6.55, Math.sin(ang) * (cushionRz + 0.35)));
+        }
+        const pipingCurve = new THREE.CatmullRomCurve3(pipingPts, true);
+        const pipingMat = new THREE.MeshStandardMaterial({ color: 0x7c5d41, roughness: 0.55, metalness: 0.05 });
+        const pipingMesh = new THREE.Mesh(new THREE.TubeGeometry(pipingCurve, 108, 0.38, 10, true), pipingMat);
+        pipingMesh.castShadow = true;
+        benchCushionGroup.add(pipingMesh);
+
+        // Botões encapados em capitonê distribuídos sobre a almofada superior
+        const tuftBtnGeom = new THREE.CylinderGeometry(0.9, 0.9, 0.42, 16);
+        const tuftBtnMat = new THREE.MeshStandardMaterial({ color: 0x8f7154, roughness: 0.58, metalness: 0.04 });
+        for (let bx = -36; bx <= 36; bx += 18) {
+          for (let bz = -18; bz <= 18; bz += 18) {
+            if ((bx * bx) / (46 * 46) + (bz * bz) / (31 * 31) < 0.82) {
+              const btn = new THREE.Mesh(tuftBtnGeom, tuftBtnMat);
+              btn.position.set(bx, 6.72, bz);
+              btn.castShadow = true;
+              benchCushionGroup.add(btn);
+            }
+          }
+        }
+
+        // =====================================================================
+        // 10. COMEDOURO GIRATÓRIO 360° NA LATERAL DIREITA
+        // =====================================================================
+        const feederAssemblyGroup = new THREE.Group();
+        feederAssemblyGroup.position.set(44.5, floorY, -10.0);
+        houseGroup.add(feederAssemblyGroup);
+
+        const verticalRod = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, DIM.wallH, 24), darkMetalMat);
+        verticalRod.position.y = DIM.wallH / 2;
+        verticalRod.castShadow = true;
+        feederAssemblyGroup.add(verticalRod);
+
+        const bFlange = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 3.1, 0.9, 20), rubberMat);
+        bFlange.position.y = 0.45;
+        const tFlange = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 2.7, 0.9, 20), rubberMat);
+        tFlange.position.y = DIM.wallH - 0.45;
+        feederAssemblyGroup.add(bFlange, tFlange);
+
+        const feederHeightY = 11.0;
+        const RETRACTED_BASE_ROT = -2.25;
+        const trayPivotGroup = new THREE.Group();
+        trayPivotGroup.position.y = feederHeightY;
+        trayPivotGroup.rotation.y = RETRACTED_BASE_ROT;
+        feederAssemblyGroup.add(trayPivotGroup);
+
+        trayPivotGroup.add(new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.0, 3.4, 24), darkMetalMat));
+
+        const lockPlungerGroup = new THREE.Group();
+        lockPlungerGroup.position.set(2.15, -0.35, 0);
+        trayPivotGroup.add(lockPlungerGroup);
+        lockPlungerGroup.add(new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 4.4, 12), brassPinMat));
+        const pullKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.7, 0.7, 16), brassPinMat);
+        pullKnob.position.y = 2.4;
+        lockPlungerGroup.add(pullKnob);
+
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.5, 5.0), darkMetalMat);
+        arm.position.set(0, 0, 2.8);
+        trayPivotGroup.add(arm);
+
+        const trayW = 24.5, trayD = 12.8, trayThick = 1.5;
+        const bowlOffsetX = 6.2, holeRadius = 5.0, trayCenterZ = 9.4;
+        const trayShape = new THREE.Shape();
+        const rC = 2.6, hw = trayW / 2, hd = trayD / 2;
+        trayShape.moveTo(-hw + rC, -hd);
+        trayShape.lineTo(hw - rC, -hd); trayShape.quadraticCurveTo(hw, -hd, hw, -hd + rC);
+        trayShape.lineTo(hw, hd - rC);  trayShape.quadraticCurveTo(hw, hd, hw - rC, hd);
+        trayShape.lineTo(-hw + rC, hd); trayShape.quadraticCurveTo(-hw, hd, -hw, hd - rC);
+        trayShape.lineTo(-hw, -hd + rC); trayShape.quadraticCurveTo(-hw, -hd, -hw + rC, -hd);
+        [-bowlOffsetX, bowlOffsetX].forEach(bx => {
+          const hole = new THREE.Path();
+          hole.absarc(bx, 0, holeRadius, 0, Math.PI * 2, true);
+          trayShape.holes.push(hole);
+        });
+        const trayGeom = new THREE.ExtrudeGeometry(trayShape, { depth: trayThick, bevelEnabled: true, bevelSegments: 2, bevelSize: 0.15, bevelThickness: 0.15, curveSegments: 28 });
+        trayGeom.rotateX(Math.PI / 2);
+        const woodenTray = new THREE.Mesh(trayGeom, woodMat);
+        woodenTray.position.set(0, trayThick / 2, trayCenterZ);
+        woodenTray.castShadow = true;
+        trayPivotGroup.add(woodenTray);
+
+        const waterMat = new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75, roughness: 0.08 });
+        const kibbleMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+
+        function createBowl(isWater) {
+          const g = new THREE.Group();
+          const body = new THREE.Mesh(new THREE.CylinderGeometry(5.0, 4.2, 3.8, 24, 1, true), stainlessMat);
+          body.position.y = -1.5;
+          const bot = new THREE.Mesh(new THREE.CircleGeometry(4.2, 24), stainlessMat);
+          bot.rotation.x = Math.PI / 2; bot.position.y = -3.4;
+          const rim = new THREE.Mesh(new THREE.TorusGeometry(5.2, 0.26, 10, 28), stainlessMat);
+          rim.rotation.x = Math.PI / 2; rim.position.y = 0.75;
+          g.add(body, bot, rim);
+          if (isWater) {
+            const w = new THREE.Mesh(new THREE.CircleGeometry(4.7, 24), waterMat);
+            w.rotation.x = -Math.PI / 2; w.position.y = -0.6;
+            g.add(w);
+          } else {
+            const kb = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.3, 1.3, 20), kibbleMat);
+            kb.position.y = -1.3;
+            g.add(kb);
+          }
+          return g;
+        }
+        const waterBowl = createBowl(true); waterBowl.position.set(-bowlOffsetX, 0.2, trayCenterZ);
+        const foodBowl = createBowl(false); foodBowl.position.set(bowlOffsetX, 0.2, trayCenterZ);
+        trayPivotGroup.add(waterBowl, foodBowl);
+
+        // =====================================================================
+        // 11. COTAS TÉCNICAS 3D
+        // =====================================================================
+        const entOuterPt = outerWallCurve(0.0);
+        const entDoorPt = doorCurve(1.0);
+        const pA = new THREE.Vector3(entOuterPt.x + 1.0, floorY + 1.2, entOuterPt.z - 0.5);
+        const pB = new THREE.Vector3(entDoorPt.x - 1.0, floorY + 1.2, entDoorPt.z + 0.5);
+
+        const entranceClearCm = Math.round(Math.hypot(entOuterPt.x - entDoorPt.x, entOuterPt.z - entDoorPt.z) - 2.7);
+        document.getElementById('entrance-badge').textContent = `~${entranceClearCm} cm`;
+
+        const cotaGroup = new THREE.Group();
+        scene.add(cotaGroup);
+        const amberLineMat = new THREE.LineBasicMaterial({ color: 0xd97706 });
+        cotaGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([pA, pB]), amberLineMat));
+
+        const labelsContainer = document.getElementById('labels-container');
+        const projectedLabels = [];
+        function registerLabel(html, pos3D, isAmber) {
+          const el = document.createElement('div');
+          el.className = 'cad-label' + (isAmber ? ' highlight-amber' : '');
+          el.innerHTML = html;
+          labelsContainer.appendChild(el);
+          projectedLabels.push({ el, pos: pos3D });
+        }
+
+        const midEnt = new THREE.Vector3().addVectors(pA, pB).multiplyScalar(0.5);
+        midEnt.y += 4;
+        registerLabel(`Entrada Livre: <span>~${entranceClearCm} cm</span>`, midEnt, true);
+        registerLabel('5 Camadas: <span>2,7 cm</span>', new THREE.Vector3(-42, floorY + 28, 12), false);
+        registerLabel('Dobradiça Pivotante Embutida', new THREE.Vector3(hingePt.x + 1, floorY + DIM.wallH - 1, hingePt.z + 3), false);
+        registerLabel('Chicane Ar (Base)', new THREE.Vector3(-4, 2.2, -21), false);
+        registerLabel('Comedouro 360°', new THREE.Vector3(44.5, floorY + 21, -10), false);
+
+        // =====================================================================
+        // 12. INTERATIVIDADE E CONTROLES DA INTERFACE
+        // =====================================================================
+        let targetDoorDeg = 0, currentDoorDeg = 0;
+        let targetFeederDeg = 0, currentFeederDeg = 0;
+        let isFeederLocked = true;
+        let currentPlungerY = -0.35;
+        let targetRoofY = floorY + DIM.wallH;
+        let showLabels = true;
+        let inspectMode = 'assembled';
+
+        // Tela cheia
+        const btnFullscreen = document.getElementById('btn-fullscreen');
+        function setFSUI(active) {
+          document.getElementById('icon-fullscreen').textContent = active ? '🗗' : '⛶';
+          document.getElementById('label-fullscreen').textContent = active ? 'Sair' : 'Tela Cheia';
+        }
+        btnFullscreen.addEventListener('click', async () => {
+          try {
+            const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+            if (!fsEl && !document.body.classList.contains('pseudo-fullscreen')) {
+              if (document.documentElement.requestFullscreen) {
+                await document.documentElement.requestFullscreen();
+                setFSUI(true);
+              } else {
+                document.body.classList.add('pseudo-fullscreen');
+                setFSUI(true);
+              }
+            } else {
+              if (fsEl && document.exitFullscreen) await document.exitFullscreen();
+              document.body.classList.remove('pseudo-fullscreen');
+              setFSUI(false);
+            }
+          } catch (e) {
+            setFSUI(document.body.classList.toggle('pseudo-fullscreen'));
+          }
+        });
+
+        // Ocultar / Mostrar Menu
+        let isMenuHidden = false;
+        document.getElementById('btn-toggle-menu').addEventListener('click', () => {
+          isMenuHidden = !isMenuHidden;
+          document.getElementById('controls-panel').classList.toggle('hidden', isMenuHidden);
+          document.getElementById('specs-badge').classList.toggle('hidden', isMenuHidden);
+          document.getElementById('icon-menu').textContent = isMenuHidden ? '☰' : '✕';
+          document.getElementById('label-menu').textContent = isMenuHidden ? 'Menu' : 'Ocultar Menu';
+        });
+
+        // Modos de Inspeção (Montado / Degraus / Raio-X)
+        function setInspectMode(mode) {
+          inspectMode = mode;
+          document.querySelectorAll('.mode-btn').forEach(b => {
+            const active = b.dataset.mode === mode;
+            b.className = active
+              ? 'mode-btn bg-white text-slate-900 shadow-xs text-[11px] font-semibold py-1.5 rounded-lg transition cursor-pointer'
+              : 'mode-btn text-slate-600 hover:text-slate-900 text-[11px] font-semibold py-1.5 rounded-lg transition cursor-pointer';
+          });
+
+          outerWallAssembled.visible = (mode !== 'peel');
+          outerWallPeeled.visible = (mode === 'peel');
+
+          const isXray = (mode === 'xray');
+          woodMat.opacity = isXray ? 0.22 : 1.0;
+          woodMat.depthWrite = !isXray;
+          slatWoodMats.forEach(m => {
+            m.opacity = isXray ? 0.22 : 1.0;
+            m.depthWrite = !isXray;
+          });
+          sarjaMat.opacity = isXray ? 0.25 : 1.0;
+          eucatexMat.opacity = isXray ? 0.30 : 1.0;
+          courvinMat.opacity = isXray ? 0.28 : 1.0;
+          courvinMat.depthWrite = !isXray;
+          feltMat.emissiveIntensity = isXray ? 0.65 : 0.15;
+          chicaneMat.opacity = isXray ? 0.95 : 0.85;
+        }
+
+        document.querySelectorAll('.mode-btn').forEach(btn => {
+          btn.addEventListener('click', () => setInspectMode(btn.dataset.mode));
+        });
+
+        // Checkboxes individuais das 5 camadas
+        ['l1', 'l2', 'l3', 'l4', 'l5'].forEach(key => {
+          document.getElementById('chk-' + key).addEventListener('change', e => {
+            layerBuckets[key].forEach(obj => { obj.visible = e.target.checked; });
+          });
+        });
+
+        // Porta Curva
+        const doorSlider = document.getElementById('door-slider');
+        const doorAngleVal = document.getElementById('door-angle-val');
+        function setDoorAngle(deg) {
+          const clamped = Math.max(0, Math.min(MAX_DOOR_DEG, Math.round(deg)));
+          targetDoorDeg = clamped;
+          doorSlider.value = clamped;
+          doorAngleVal.textContent = clamped + '°';
+        }
+        doorSlider.addEventListener('input', e => setDoorAngle(Number(e.target.value)));
+        document.getElementById('btn-door-toggle').addEventListener('click', () => setDoorAngle(targetDoorDeg > 30 ? 0 : MAX_DOOR_DEG));
+
+        // Comedouro 360° + Trava
+        const feederSlider = document.getElementById('feeder-slider');
+        const feederAngleVal = document.getElementById('feeder-angle-val');
+        const btnFeederToggle = document.getElementById('btn-feeder-toggle');
+        const btnFeederLock = document.getElementById('btn-feeder-lock');
+
+        function updateFeederLockUI() {
+          btnFeederLock.textContent = isFeederLocked ? '🔒 Travada' : '🔓 Destravada';
+          btnFeederLock.className = isFeederLocked
+            ? 'text-[11px] font-semibold px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer shrink-0'
+            : 'text-[11px] font-semibold px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer shrink-0';
+          feederSlider.disabled = isFeederLocked;
+          btnFeederToggle.disabled = isFeederLocked;
+          feederSlider.classList.toggle('opacity-50', isFeederLocked);
+          btnFeederToggle.classList.toggle('opacity-50', isFeederLocked);
+        }
+        function setFeederAngle(deg) {
+          if (isFeederLocked) return;
+          const clamped = Math.max(0, Math.min(360, Math.round(deg)));
+          targetFeederDeg = clamped;
+          feederSlider.value = clamped;
+          const norm = clamped % 360;
+          const stateText = (norm <= 15 || norm >= 345) ? 'Dentro' : (norm >= 135 && norm <= 225 ? 'Fora' : 'Girando');
+          feederAngleVal.textContent = `${clamped}° • ${stateText}`;
+        }
+        btnFeederLock.addEventListener('click', () => {
+          isFeederLocked = !isFeederLocked;
+          if (isFeederLocked) {
+            const snapped = Math.round(targetFeederDeg / 45) * 45;
+            targetFeederDeg = snapped;
+            feederSlider.value = snapped;
+            const norm = snapped % 360;
+            const stateText = (norm === 0 || norm === 360) ? 'Dentro' : (norm === 180 ? 'Fora' : 'Travado');
+            feederAngleVal.textContent = `${snapped}° • ${stateText}`;
+          }
+          updateFeederLockUI();
+        });
+        feederSlider.addEventListener('input', e => setFeederAngle(Number(e.target.value)));
+        btnFeederToggle.addEventListener('click', () => {
+          if (!isFeederLocked) setFeederAngle((targetFeederDeg > 90 && targetFeederDeg < 270) ? 0 : 180);
+        });
+        updateFeederLockUI();
+
+        // Alternadores de Acabamentos (Padrão: Fumê Escuro e Courvin Bege Médio)
+        const woodCycle = [
+          { key: 'fume',   label: 'Fumê Escuro', roughness: 0.62, metalness: 0.04 },
+          { key: 'freijo', label: 'Freijó',      roughness: 0.55, metalness: 0.04 },
+          { key: 'pinus',  label: 'Pinus',       roughness: 0.62, metalness: 0.02 }
+        ];
+        let woodIdx = 0;
+        const btnWood = document.getElementById('btn-wood');
+        btnWood.addEventListener('click', () => {
+          woodIdx = (woodIdx + 1) % woodCycle.length;
+          const item = woodCycle[woodIdx];
+          const tex = woodPresets[item.key];
+          [woodMat, ...slatWoodMats].forEach(m => {
+            m.map = tex.map;
+            m.bumpMap = tex.bumpMap;
+            m.roughnessMap = tex.roughnessMap;
+            m.roughness = item.roughness;
+            m.metalness = item.metalness;
+            m.needsUpdate = true;
+          });
+          btnWood.innerHTML = `Ripas: <span class="text-amber-950 font-semibold">${item.label}</span>`;
+        });
+
+        let isBeigeCourvin = true;
+        const btnCourvin = document.getElementById('btn-courvin');
+        btnCourvin.addEventListener('click', () => {
+          isBeigeCourvin = !isBeigeCourvin;
+          const tex = isBeigeCourvin ? courvinBeigeTex : courvinBlackTex;
+          courvinMat.map = tex.map;
+          courvinMat.bumpMap = tex.bumpMap;
+          courvinMat.roughnessMap = tex.roughnessMap;
+          courvinMat.needsUpdate = true;
+
+          // Sincroniza a almofada superior, o debrum e os botões com a mesma cor do forro interno
+          benchMat.map = tex.map;
+          benchMat.bumpMap = tex.bumpMap;
+          benchMat.roughnessMap = tex.roughnessMap;
+          benchMat.needsUpdate = true;
+          pipingMat.color.setHex(isBeigeCourvin ? 0x7c5d41 : 0x111318);
+          tuftBtnMat.color.setHex(isBeigeCourvin ? 0x8f7154 : 0x1a1d24);
+
+          btnCourvin.innerHTML = `Courvin: <span class="text-amber-900 font-semibold">${isBeigeCourvin ? 'Bege Médio' : 'Preto'}</span>`;
+        });
+
+        let isSolidDoor = false;
+        const btnDoorStyle = document.getElementById('btn-door-style');
+        btnDoorStyle.addEventListener('click', () => {
+          isSolidDoor = !isSolidDoor;
+          doorWindowGroup.visible = !isSolidDoor;
+          doorSolidGroup.visible = isSolidDoor;
+          btnDoorStyle.innerHTML = `Porta: <span class="text-sky-600 font-semibold">${isSolidDoor ? 'Fechada' : 'Janela'}</span>`;
+        });
+
+        let useCasters = false;
+        const btnBaseStyle = document.getElementById('btn-base-style');
+        btnBaseStyle.addEventListener('click', () => {
+          useCasters = !useCasters;
+          castersGroup.visible = useCasters;
+          feetGroup.visible = !useCasters;
+          btnBaseStyle.innerHTML = `Apoio: <span class="text-emerald-700 font-semibold">${useCasters ? 'Rodinhas' : 'Pés'}</span>`;
+        });
+
+        // Toggles Extras
+        document.getElementById('chk-explode').addEventListener('change', e => {
+          targetRoofY = (floorY + DIM.wallH) + (e.target.checked ? 30 : 0);
+        });
+        document.getElementById('chk-led').addEventListener('change', e => {
+          const on = e.target.checked;
+          interiorLedLight.intensity = on ? 1.65 : 0;
+          ledStripMat.emissiveIntensity = on ? 1.6 : 0.05;
+        });
+        document.getElementById('chk-labels').addEventListener('change', e => {
+          showLabels = e.target.checked;
+          cotaGroup.visible = showLabels;
+          labelsContainer.style.display = showLabels ? 'block' : 'none';
+        });
+
+        // Câmeras Rápidas (foco atualizado na nova Dobradiça Embutida mais ao centro)
+        const cameraViews = {
+          persp:  { pos: [88, 80, 126],  target: [0, 23, 0] },
+          layers: { pos: [-84, 48, 56],  target: [-32, 24, 6] },
+          hinge:  { pos: [44, 44, 66],   target: [hingePt.x, floorY + DIM.wallH - 10, hingePt.z] },
+          vent:   { pos: [-26, 20, -96], target: [-4, 6, -20] },
+          top:    { pos: [0, 178, 0.2],  target: [0, 18, 0] }
+        };
+
+        document.querySelectorAll('.view-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            document.querySelectorAll('.view-btn').forEach(b => {
+              b.className = 'view-btn bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium py-2 px-2 rounded-xl border border-slate-200 transition cursor-pointer' + (b.dataset.view === 'top' ? ' col-span-2' : '');
+            });
+            btn.className = 'view-btn bg-slate-900 text-white text-xs font-medium py-2 px-2 rounded-xl transition cursor-pointer' + (btn.dataset.view === 'top' ? ' col-span-2' : '');
+
+            const viewKey = btn.dataset.view;
+            if (viewKey === 'layers') setInspectMode('peel');
+            if (viewKey === 'vent') setInspectMode('xray');
+            const v = cameraViews[viewKey];
+            if (v) orbit.setView(v.pos, v.target);
+          });
+        });
+
+        // =====================================================================
+        // 13. RESIZE E LOOP DE ANIMAÇÃO (COM RESPIRAÇÃO SUTIL DO SHIH-TZU)
+        // =====================================================================
+        window.addEventListener('resize', () => {
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        const tempVec = new THREE.Vector3();
+        const clock = new THREE.Clock();
+
+        function animate() {
+          requestAnimationFrame(animate);
+          const t = clock.getElapsedTime();
+
+          currentDoorDeg += (targetDoorDeg - currentDoorDeg) * 0.14;
+          doorPivotGroup.rotation.y = THREE.MathUtils.degToRad(currentDoorDeg);
+
+          currentFeederDeg += (targetFeederDeg - currentFeederDeg) * 0.14;
+          trayPivotGroup.rotation.y = RETRACTED_BASE_ROT + THREE.MathUtils.degToRad(currentFeederDeg);
+
+          const targetPlungerY = isFeederLocked ? -0.35 : 0.85;
+          currentPlungerY += (targetPlungerY - currentPlungerY) * 0.2;
+          lockPlungerGroup.position.y = currentPlungerY;
+
+          roofGroup.position.y += (targetRoofY - roofGroup.position.y) * 0.12;
+
+          // Animação sutil de respiração no peito e leve movimento da cabeça/cauda do Shih-Tzu
+          const breath = Math.sin(t * 1.9);
+          dogTorsoGroup.scale.set(1, 1 + breath * 0.022, 1 + breath * 0.015);
+          dogHeadGroup.rotation.y = -0.22 + Math.sin(t * 0.55) * 0.07;
+          dogHeadGroup.rotation.x = 0.06 + Math.sin(t * 1.9) * 0.02;
+          dogTailGroup.rotation.z = Math.sin(t * 1.4) * 0.06;
+
+          orbit.update();
+
+          if (showLabels) {
+            projectedLabels.forEach(item => {
+              tempVec.copy(item.pos).project(camera);
+              if (tempVec.z > 1) {
+                item.el.style.display = 'none';
+              } else {
+                item.el.style.display = 'block';
+                item.el.style.left = ((tempVec.x * 0.5 + 0.5) * window.innerWidth) + 'px';
+                item.el.style.top = ((-tempVec.y * 0.5 + 0.5) * window.innerHeight) + 'px';
+              }
+            });
+          }
+
+          renderer.render(scene, camera);
+        }
+
+        animate();
+
+      } catch (err) {
+        console.error('Erro ao inicializar a cena 3D:', err);
+        showError(err && err.message ? err.message : err);
+      }
+    };
+  </script>
+</body>
+</html>

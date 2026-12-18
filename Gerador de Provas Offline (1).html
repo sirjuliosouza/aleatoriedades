@@ -1,0 +1,3640 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Gerador de Provas Offline — LaTeX &amp; IndexedDB</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+  <style id="dynamic-page-style">@page { size: A4 portrait; margin: 12mm; }</style>
+  <style>
+    :root {
+      --bg: #FAFAF8;
+      --surface: #FFFFFF;
+      --accent: #1B4332;
+      --accent-hover: #143326;
+      --accent-soft: #EBF3EE;
+      --border: #E5E5E0;
+      --text: #1F2421;
+      --text-muted: #5C645E;
+      --danger: #9B2226;
+      --danger-soft: #FCECEC;
+      --radius: 16px;
+      --radius-sm: 10px;
+      --shadow-sm: 0 2px 8px rgba(27, 67, 50, 0.05);
+      --shadow-dock: 0 10px 30px rgba(20, 36, 28, 0.12);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: 15px;
+      line-height: 1.5;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ========================================================================
+       SHELL PRINCIPAL E TOPO
+       ======================================================================== */
+    #app-shell {
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 16px 14px 112px;
+    }
+
+    .app-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 6px 2px 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: var(--accent);
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-weight: 700;
+      font-size: 1rem;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-text h1 {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.2;
+    }
+
+    .brand-text span {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .tab-panel {
+      display: none;
+      animation: fadeIn 0.18s ease;
+    }
+
+    .tab-panel.active {
+      display: block;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 1.2rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    /* ========================================================================
+       CARTÕES, FORMULÁRIOS E BOTÕES
+       ======================================================================== */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .card-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .muted {
+      color: var(--text-muted);
+      font-size: 0.85rem;
+    }
+
+    .field {
+      margin-bottom: 12px;
+    }
+
+    .field:last-child {
+      margin-bottom: 0;
+    }
+
+    .field label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    input[type="search"],
+    input[type="date"],
+    select,
+    textarea {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: #FFFFFF;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.92rem;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    textarea {
+      min-height: 82px;
+      resize: vertical;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(27, 67, 50, 0.1);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    @media (max-width: 600px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 44px;
+      padding: 0 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.08s;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #FFFFFF;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-soft {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .btn-soft:hover {
+      background: #DFECE4;
+    }
+
+    .btn-outline {
+      background: #FFFFFF;
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .btn-outline:hover {
+      background: #F4F4F0;
+    }
+
+    .btn-danger {
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+
+    .btn-danger:hover {
+      background: #F8DADA;
+    }
+
+    .btn-block {
+      width: 100%;
+    }
+
+    .actions-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      background: #F2F2ED;
+      padding: 4px;
+      border-radius: 12px;
+    }
+
+    .segmented button {
+      min-height: 40px;
+      border: none;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .segmented button.active {
+      background: #FFFFFF;
+      color: var(--accent);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+    }
+
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 44px;
+      padding: 6px 0;
+      border-bottom: 1px solid #F0F0EB;
+    }
+
+    .switch-row:last-child {
+      border-bottom: none;
+    }
+
+    .switch-row input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      accent-color: var(--accent);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    /* ========================================================================
+       TAGS, BADGES E DIAGNÓSTICO DE EQUILÍBRIO
+       ======================================================================== */
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      background: #F2F2ED;
+      color: var(--text-muted);
+    }
+
+    .tag-accent {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .tag-bncc {
+      background: #EFECE4;
+      color: #4A463B;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .tag-diff-facil { background: #EBF5EE; color: #1B4332; }
+    .tag-diff-medio { background: #FEF6E4; color: #8A5A00; }
+    .tag-diff-dificil { background: #FDEEE8; color: #9C3D18; }
+    .tag-diff-desafio { background: #FCECEC; color: #9B2226; }
+    .tag-bloom { background: #EEF1F6; color: #2D4059; }
+
+    .q-preview-line {
+      font-size: 0.9rem;
+      color: var(--text);
+      word-break: break-word;
+    }
+
+    .picker-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      margin-bottom: 8px;
+      background: #FFFFFF;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .picker-item.selected {
+      border-color: var(--accent);
+      background: #F7FBF8;
+    }
+
+    .picker-item input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      margin-top: 2px;
+      accent-color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .picker-body {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .diag-group { margin-bottom: 12px; }
+    .diag-group:last-child { margin-bottom: 0; }
+
+    .diag-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+    }
+
+    .diag-bar {
+      display: flex;
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: #EFEFE9;
+      margin-bottom: 6px;
+    }
+
+    .diag-seg { height: 100%; transition: width 0.2s ease; }
+    .diag-seg.c-facil { background: #2D6A4F; }
+    .diag-seg.c-medio { background: #D49A2A; }
+    .diag-seg.c-dificil { background: #C85A32; }
+    .diag-seg.c-desafio { background: #9B2226; }
+    .diag-seg.c-n1 { background: #52796F; }
+    .diag-seg.c-n2 { background: #3D5A80; }
+    .diag-seg.c-n3 { background: #6D597A; }
+    .diag-seg.c-n4 { background: #1B4332; }
+
+    .diag-legend {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 4px 10px;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+    }
+
+    .diag-legend-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .diag-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 5px;
+      flex-shrink: 0;
+    }
+
+    .db-stat-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin: 10px 0;
+    }
+
+    .db-stat-box {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+      padding: 10px 8px;
+      text-align: center;
+    }
+
+    .db-stat-num {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--accent);
+      line-height: 1.2;
+    }
+
+    .db-stat-lbl {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 28px 16px;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+
+    .school-logos-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .school-logo-thumb {
+      width: 52px;
+      height: 52px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #FAFAF8;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: 4px;
+      flex-shrink: 0;
+    }
+
+    .school-logo-thumb img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+    }
+
+    /* ========================================================================
+       BARRA INFERIOR FLUTUANTE (FILHA DIRETA DO BODY)
+       ======================================================================== */
+    .floating-dock {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 9999;
+      width: calc(100% - 24px);
+      max-width: 520px;
+      border-radius: 28px;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid #E5E5E0;
+      box-shadow: var(--shadow-dock);
+      padding: 6px;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+    }
+
+    .dock-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      min-height: 52px;
+      padding: 6px 4px;
+      border: none;
+      border-radius: 22px;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 0.7rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .dock-btn svg {
+      width: 20px;
+      height: 20px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .dock-btn.active {
+      background: #EBF3EE;
+      color: #1B4332;
+      font-weight: 600;
+    }
+
+    /* ========================================================================
+       MODAIS E TOAST
+       ======================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 10000;
+      background: rgba(18, 28, 22, 0.45);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 12px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    @media (min-width: 640px) {
+      .modal-backdrop {
+        align-items: center;
+      }
+    }
+
+    .modal-box {
+      width: 100%;
+      max-width: 620px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: #FFFFFF;
+      border-radius: 20px;
+      padding: 18px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.22);
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .modal-head h2 {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    #toast {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-120%);
+      z-index: 11000;
+      background: #1B4332;
+      color: #FFFFFF;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+      transition: transform 0.22s ease;
+      max-width: calc(100% - 28px);
+      text-align: center;
+    }
+
+    #toast.show {
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ========================================================================
+       PRÉ-VISUALIZAÇÃO A4 ESCALADA
+       ======================================================================== */
+    .preview-viewport {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      width: 100%;
+      overflow-x: hidden;
+      background: #ECECE6;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 16px 12px;
+      box-sizing: border-box;
+    }
+
+    .preview-sizer {
+      margin: 0 auto;
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .preview-scaler {
+      transform-origin: top left;
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: fit-content;
+    }
+
+    /* ========================================================================
+       DOCUMENTO DE PROVA A4 (TELA E IMPRESSÃO)
+       ======================================================================== */
+    #print-stage {
+      display: none;
+    }
+
+    .exam-sheet {
+      background: #FFFFFF;
+      color: #111111;
+      width: 210mm;
+      min-height: 297mm;
+      padding: 12mm;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.1);
+      position: relative;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+
+    .exam-sheet.landscape {
+      width: 297mm;
+      min-height: 210mm;
+    }
+
+    .exam-sheet.margin-compact {
+      padding: 8mm;
+    }
+
+    .exam-sheet.font-serif {
+      font-family: 'Times New Roman', Georgia, serif;
+    }
+
+    .exam-sheet.font-sans {
+      font-family: 'Inter', Arial, Helvetica, sans-serif;
+    }
+
+    .exam-sheet.size-9 { font-size: 9pt; }
+    .exam-sheet.size-10 { font-size: 10pt; }
+    .exam-sheet.size-11 { font-size: 11pt; }
+
+    /* Cabeçalhos (4 estilos) */
+    .hdr-latex {
+      border: 1.2px solid #222;
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+    }
+
+    .hdr-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .hdr-logo {
+      width: 15mm;
+      height: 15mm;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+
+    .hdr-center {
+      flex: 1;
+      text-align: center;
+      line-height: 1.25;
+    }
+
+    .hdr-school {
+      font-weight: 700;
+      font-size: 1.05em;
+      text-transform: uppercase;
+    }
+
+    .hdr-subtitle {
+      font-size: 0.86em;
+      color: #333;
+    }
+
+    .hdr-exam-title {
+      font-weight: 700;
+      font-size: 1.08em;
+      margin-top: 3px;
+    }
+
+    .hdr-compact {
+      border-bottom: 2px solid #111;
+      padding-bottom: 6px;
+      margin-bottom: 8px;
+    }
+
+    .hdr-compact .hdr-logo {
+      width: 11mm;
+      height: 11mm;
+    }
+
+    .hdr-grid {
+      border: 1px solid #222;
+      margin-bottom: 8px;
+    }
+
+    .hdr-grid .hdr-top-row {
+      padding: 6px 8px;
+      border-bottom: 1px solid #222;
+    }
+
+    .hdr-minimal {
+      margin-bottom: 8px;
+      padding-bottom: 4px;
+      border-bottom: 1px solid #BBB;
+    }
+
+    /* Campos do aluno com rótulos flutuantes */
+    .student-fields {
+      display: grid;
+      grid-template-columns: 2.2fr 1fr 0.9fr;
+      gap: 6px;
+      margin-top: 8px;
+      margin-bottom: 8px;
+    }
+
+    .student-box {
+      position: relative;
+      border: 1px solid #333;
+      border-radius: 5px;
+      min-height: 9mm;
+      padding: 6px 8px 3px;
+      font-size: 0.9em;
+    }
+
+    .student-box .fl-label {
+      position: absolute;
+      top: -6px;
+      left: 7px;
+      background: #FFFFFF;
+      padding: 0 4px;
+      font-size: 0.72em;
+      font-weight: 700;
+      color: #222;
+      text-transform: uppercase;
+    }
+
+    /* Caixa de orientações + NOTA */
+    .guide-note-row {
+      display: grid;
+      grid-template-columns: 1fr 28mm;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .guide-box {
+      border: 1px solid #333;
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 0.85em;
+      line-height: 1.35;
+    }
+
+    .note-box {
+      border: 1.2px solid #222;
+      border-radius: 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 4px;
+      font-size: 0.78em;
+      font-weight: 700;
+    }
+
+    /* Corpo das questões */
+    .questions-body.cols-2 {
+      column-count: 2;
+      column-gap: 7mm;
+      column-rule: 0.7px solid #CCCCCC;
+    }
+
+    .q-block {
+      break-inside: avoid;
+      margin-bottom: 9px;
+    }
+
+    .q-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 4px;
+      font-weight: 700;
+    }
+
+    .q-header.bar-fill {
+      background: #EFEFEF;
+      padding: 3px 6px;
+      border-radius: 4px;
+      border-left: 3px solid #222;
+    }
+
+    .q-header.bar-line {
+      border-bottom: 1px solid #333;
+      padding-bottom: 2px;
+    }
+
+    .q-pts {
+      font-size: 0.84em;
+      font-weight: 600;
+      color: #333;
+    }
+
+    .q-statement {
+      margin-bottom: 4px;
+      text-align: justify;
+    }
+
+    .q-subitems {
+      margin-top: 4px;
+      display: grid;
+      gap: 3px;
+    }
+
+    .q-subitems.sub-cols-2 {
+      grid-template-columns: repeat(2, 1fr);
+      gap: 4px 10px;
+    }
+
+    .q-alts {
+      list-style: none;
+      padding: 0;
+      margin: 4px 0 0;
+    }
+
+    .q-alts li {
+      margin-bottom: 2px;
+      display: flex;
+      gap: 5px;
+    }
+
+    .q-alts li.is-correct {
+      font-weight: 700;
+      background: #EBF5EE;
+      border-radius: 3px;
+      padding: 1px 4px;
+    }
+
+    /* Ilustração no enunciado e fonte */
+    .q-illustration {
+      margin: 6px 0 4px;
+      text-align: center;
+      break-inside: avoid;
+    }
+
+    .q-illustration img,
+    .q-illustration svg {
+      max-width: 100%;
+      max-height: 55mm;
+      height: auto;
+      display: inline-block;
+      vertical-align: middle;
+    }
+
+    .q-source {
+      font-size: 0.76em;
+      color: #555555;
+      text-align: right;
+      margin-top: 2px;
+      margin-bottom: 4px;
+      font-style: italic;
+    }
+
+    /* Grade 2x2 para alternativas em imagem */
+    .q-alts-img-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-top: 5px;
+      break-inside: avoid;
+    }
+
+    .q-alt-img-cell {
+      position: relative;
+      border: 1px solid #C8C8C2;
+      border-radius: 6px;
+      padding: 16px 6px 6px;
+      min-height: 24mm;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #FFFFFF;
+      break-inside: avoid;
+    }
+
+    .q-alt-img-cell.is-correct {
+      border: 1.8px solid #1B4332;
+      background: #EBF3EE;
+    }
+
+    .q-alt-img-label {
+      position: absolute;
+      top: 3px;
+      left: 6px;
+      font-weight: 700;
+      font-size: 0.85em;
+      color: #111111;
+    }
+
+    .q-alt-img-content {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .q-alt-img-content img,
+    .q-alt-img-content svg {
+      max-width: 100%;
+      max-height: 28mm;
+      height: auto;
+      display: block;
+    }
+
+    /* Pré-visualização de imagens no formulário de questões */
+    .img-preview-box {
+      border: 1px dashed var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+      padding: 8px;
+      min-height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 6px;
+      overflow: hidden;
+    }
+
+    .img-preview-box img,
+    .img-preview-box svg {
+      max-width: 100%;
+      max-height: 110px;
+      height: auto;
+    }
+
+    .alt-img-editor-card {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px;
+      margin-bottom: 8px;
+      background: var(--bg);
+    }
+
+    .q-answer-key {
+      margin-top: 4px;
+      padding: 4px 6px;
+      border-left: 2.5px solid #1B4332;
+      background: #F4F9F6;
+      font-size: 0.88em;
+    }
+
+    .answer-space {
+      width: 100%;
+      margin-top: 4px;
+    }
+
+    .answer-space.ruled {
+      background-image: repeating-linear-gradient(
+        to bottom,
+        transparent 0,
+        transparent 6.5mm,
+        #BFBFBF 6.5mm,
+        #BFBFBF 6.8mm
+      );
+    }
+
+    /* ========================================================================
+       CARTÃO-RESPOSTA OMR COM 4 MARCADORES FIDUCIAIS
+       ======================================================================== */
+    .omr-wrapper {
+      border: 1px solid #333;
+      border-radius: 6px;
+      padding: 8px;
+      margin: 8px 0 10px;
+      break-inside: avoid;
+    }
+
+    .omr-guide-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 7px;
+      margin-bottom: 8px;
+      border-bottom: 1px dashed #BBB;
+      font-size: 0.82em;
+    }
+
+    .omr-guide-rules {
+      flex: 1;
+      margin: 0;
+      padding-left: 14px;
+    }
+
+    .omr-zone {
+      position: relative;
+      padding: 9mm 9mm 8mm;
+      border: 0.8px solid #D0D0D0;
+      background: #FFFFFF;
+    }
+
+    .omr-fiducial {
+      position: absolute;
+      width: 5mm;
+      height: 5mm;
+      background: #000000;
+    }
+
+    .omr-fiducial.tl { top: 2mm; left: 2mm; }
+    .omr-fiducial.tr { top: 2mm; right: 2mm; }
+    .omr-fiducial.bl { bottom: 2mm; left: 2mm; }
+    .omr-fiducial.br { bottom: 2mm; right: 2mm; }
+
+    .omr-ref {
+      text-align: center;
+      font-size: 0.72em;
+      font-family: ui-monospace, monospace;
+      color: #444;
+      margin-bottom: 6px;
+    }
+
+    .omr-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(36mm, 1fr));
+      gap: 4px 10px;
+    }
+
+    .omr-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.85em;
+    }
+
+    .omr-qnum {
+      width: 18px;
+      font-weight: 700;
+      text-align: right;
+    }
+
+    .omr-bubble {
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      border: 1.1px solid #111;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.72em;
+      font-weight: 700;
+    }
+
+    .omr-bubble.filled {
+      background: #111111;
+      color: #FFFFFF;
+    }
+
+    /* Separador de folha à parte */
+    .extra-sheet-break {
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 2px dashed #999;
+      page-break-before: always;
+      break-before: page;
+    }
+
+    .extra-sheet-title {
+      text-align: center;
+      font-weight: 700;
+      font-size: 1.05em;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .dissert-box {
+      border: 1px solid #444;
+      border-radius: 5px;
+      padding: 6px 8px;
+      margin-bottom: 8px;
+      break-inside: avoid;
+    }
+
+    .exam-footer {
+      margin-top: 12px;
+      padding-top: 6px;
+      border-top: 1px solid #CCC;
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78em;
+      color: #444;
+    }
+
+    /* ========================================================================
+       IMPRESSÃO PDF (@media print)
+       ======================================================================== */
+    @media print {
+      html, body {
+        background: #FFFFFF !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+
+      #app-shell,
+      .floating-dock,
+      .modal-backdrop,
+      #toast {
+        display: none !important;
+      }
+
+      #print-stage {
+        display: block !important;
+      }
+
+      .preview-sizer {
+        width: auto !important;
+        height: auto !important;
+        position: static !important;
+      }
+
+      .preview-scaler {
+        transform: none !important;
+        position: static !important;
+      }
+
+      .exam-sheet {
+        width: 100% !important;
+        min-height: auto !important;
+        padding: 0 !important;
+        box-shadow: none !important;
+        margin: 0 !important;
+      }
+
+      .extra-sheet-break {
+        border-top: none !important;
+        margin-top: 0 !important;
+        padding-top: 0 !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <!-- ========================================================================
+       CONTAINER PRINCIPAL DO APP
+       ======================================================================== -->
+  <div id="app-shell">
+    <header class="app-topbar">
+      <div class="brand">
+        <div class="brand-mark">GP</div>
+        <div class="brand-text">
+          <h1>Gerador de Provas</h1>
+          <span>Offline · LaTeX · IndexedDB</span>
+        </div>
+      </div>
+      <button type="button" class="btn btn-primary" data-action="print-exam">
+        Imprimir / PDF
+      </button>
+    </header>
+
+    <!-- ======================================================================
+         ABA 1: PROVA
+         ====================================================================== -->
+    <section id="panel-exam" class="tab-panel active">
+      <div class="section-head">
+        <h2 class="section-title">Montar Prova</h2>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Identificação e Modelo</span>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="ex-school">Escola</label>
+            <select id="ex-school"></select>
+          </div>
+          <div class="field">
+            <label for="ex-template">Modelo de Prova</label>
+            <select id="ex-template"></select>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="ex-title">Título da Avaliação</label>
+            <input type="text" id="ex-title" placeholder="Ex: Avaliação Bimestral de Matemática">
+          </div>
+          <div class="field">
+            <label for="ex-subject">Disciplina</label>
+            <input type="text" id="ex-subject" placeholder="Ex: Matemática">
+          </div>
+        </div>
+        <div class="grid-3">
+          <div class="field">
+            <label for="ex-teacher">Professor(a)</label>
+            <input type="text" id="ex-teacher" placeholder="Nome do docente">
+          </div>
+          <div class="field">
+            <label for="ex-grade">Turma / Ano</label>
+            <input type="text" id="ex-grade" placeholder="Ex: 9º Ano A">
+          </div>
+          <div class="field">
+            <label for="ex-date">Data</label>
+            <input type="text" id="ex-date" placeholder="Ex: ___/___/2026">
+          </div>
+        </div>
+        <div class="field">
+          <label for="ex-guide">Orientações Gerais da Prova</label>
+          <textarea id="ex-guide" rows="2"></textarea>
+        </div>
+        <div class="field">
+          <label>Modo de Visualização / Impressão</label>
+          <div class="segmented">
+            <button type="button" id="btn-mode-student" data-action="set-mode" data-mode="student">Versão Aluno</button>
+            <button type="button" id="btn-mode-teacher" data-action="set-mode" data-mode="teacher">Versão Gabarito</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Cartão-Resposta (OMR) e Dissertativas</span>
+        </div>
+        <div class="grid-3">
+          <div class="field">
+            <label for="ex-omr-pos">Cartão-Resposta (Objetivas)</label>
+            <select id="ex-omr-pos">
+              <option value="off">Desativado</option>
+              <option value="inicio">No início da prova</option>
+              <option value="fim">No fim da prova</option>
+              <option value="aparte">Em folha à parte</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ex-dissert-loc">Respostas Dissertativas</label>
+            <select id="ex-dissert-loc">
+              <option value="prova">Na própria prova</option>
+              <option value="aparte">Em folha resposta (separada)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ex-dissert-style">Estilo do Espaço Dissertativo</label>
+            <select id="ex-dissert-style">
+              <option value="branco">Em branco</option>
+              <option value="pautado">Pautado (com linhas)</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="ex-omr-guide">Orientações de preenchimento do gabarito (uma por linha)</label>
+          <textarea id="ex-omr-guide" rows="3"></textarea>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Equilíbrio da Prova (Dificuldade &amp; Bloom)</span>
+        </div>
+        <div id="exam-balance-diag" style="margin-bottom: 14px;"></div>
+
+        <div style="border-top: 1px solid var(--border); padding-top: 12px;">
+          <div class="card-head" style="margin-bottom: 10px;">
+            <span class="card-title" style="font-size: 0.88rem;">Montador Automático Equilibrado</span>
+            <div class="actions-row">
+              <button type="button" class="btn btn-outline" style="min-height:36px;padding:0 10px;font-size:0.78rem;" data-action="bal-preset" data-preset="diagnostica">Diagnóstica</button>
+              <button type="button" class="btn btn-outline" style="min-height:36px;padding:0 10px;font-size:0.78rem;" data-action="bal-preset" data-preset="equilibrada">Equilibrada</button>
+              <button type="button" class="btn btn-outline" style="min-height:36px;padding:0 10px;font-size:0.78rem;" data-action="bal-preset" data-preset="aprofundamento">Aprofundamento</button>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="bal-total">Quantidade de questões</label>
+              <input type="number" id="bal-total" min="1" max="50" value="6">
+            </div>
+            <div class="field">
+              <label for="bal-tipo">Tipo (opcional)</label>
+              <select id="bal-tipo">
+                <option value="">Todos os tipos</option>
+                <option value="objetiva">Apenas Objetivas</option>
+                <option value="dissertativa">Apenas Dissertativas</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid-3">
+            <div class="field">
+              <label for="bal-materia">Matéria (opcional)</label>
+              <select id="bal-materia"><option value="">Todas as matérias</option></select>
+            </div>
+            <div class="field">
+              <label for="bal-ano">Ano / Série (opcional)</label>
+              <select id="bal-ano"><option value="">Todos os anos</option></select>
+            </div>
+            <div class="field">
+              <label for="bal-bimestre">Bimestre (opcional)</label>
+              <select id="bal-bimestre">
+                <option value="">Todos os bimestres</option>
+                <option value="1º Bimestre">1º Bimestre</option>
+                <option value="2º Bimestre">2º Bimestre</option>
+                <option value="3º Bimestre">3º Bimestre</option>
+                <option value="4º Bimestre">4º Bimestre</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Metas de Dificuldade (%)</label>
+            <div class="grid-4">
+              <div>
+                <label for="bal-d-facil" style="font-size: 0.72rem;">Fácil</label>
+                <input type="number" id="bal-d-facil" min="0" max="100" value="30">
+              </div>
+              <div>
+                <label for="bal-d-medio" style="font-size: 0.72rem;">Médio</label>
+                <input type="number" id="bal-d-medio" min="0" max="100" value="40">
+              </div>
+              <div>
+                <label for="bal-d-dificil" style="font-size: 0.72rem;">Difícil</label>
+                <input type="number" id="bal-d-dificil" min="0" max="100" value="20">
+              </div>
+              <div>
+                <label for="bal-d-desafio" style="font-size: 0.72rem;">Desafio</label>
+                <input type="number" id="bal-d-desafio" min="0" max="100" value="10">
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Metas de Taxonomia de Bloom (4 níveis, %)</label>
+            <div class="grid-4">
+              <div>
+                <label for="bal-b-n1" style="font-size: 0.72rem;">N1 Lembr./Compr.</label>
+                <input type="number" id="bal-b-n1" min="0" max="100" value="25">
+              </div>
+              <div>
+                <label for="bal-b-n2" style="font-size: 0.72rem;">N2 Aplicar</label>
+                <input type="number" id="bal-b-n2" min="0" max="100" value="35">
+              </div>
+              <div>
+                <label for="bal-b-n3" style="font-size: 0.72rem;">N3 Analisar</label>
+                <input type="number" id="bal-b-n3" min="0" max="100" value="25">
+              </div>
+              <div>
+                <label for="bal-b-n4" style="font-size: 0.72rem;">N4 Aval./Criar</label>
+                <input type="number" id="bal-b-n4" min="0" max="100" value="15">
+              </div>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-primary btn-block" data-action="run-balancer">
+            Montar prova equilibrada
+          </button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Questões Selecionadas</span>
+          <span class="tag tag-accent" id="selected-count-badge">0 selecionadas</span>
+        </div>
+        <div id="exam-picker"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Pré-visualização A4</span>
+          <button type="button" class="btn btn-soft" data-action="print-exam">Imprimir / Salvar PDF</button>
+        </div>
+        <div class="preview-viewport" id="preview-viewport">
+          <div class="preview-sizer" id="preview-sizer">
+            <div class="preview-scaler" id="preview-scaler"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         ABA 2: MODELOS
+         ====================================================================== -->
+    <section id="panel-templates" class="tab-panel">
+      <div class="section-head">
+        <h2 class="section-title">Modelos de Prova</h2>
+        <div class="actions-row">
+          <button type="button" class="btn btn-outline" data-action="import-template-trigger">Importar .json</button>
+          <button type="button" class="btn btn-primary" data-action="new-template">+ Novo Modelo</button>
+        </div>
+        <input type="file" id="import-template-file" accept=".json,application/json" style="display: none;">
+      </div>
+      <div id="templates-list"></div>
+    </section>
+
+    <!-- ======================================================================
+         ABA 3: QUESTÕES
+         ====================================================================== -->
+    <section id="panel-questions" class="tab-panel">
+      <div class="section-head">
+        <h2 class="section-title">Banco de Questões</h2>
+        <div class="actions-row">
+          <button type="button" class="btn btn-outline" data-action="download-q-template">Baixar modelo</button>
+          <button type="button" class="btn btn-outline" data-action="import-q-trigger">Importar</button>
+          <button type="button" class="btn btn-primary" data-action="new-question">+ Nova Questão</button>
+        </div>
+        <input type="file" id="import-questions-file" accept=".json,application/json" style="display: none;">
+      </div>
+
+      <div class="card">
+        <div class="field">
+          <input type="search" id="search-questions" placeholder="Filtrar por tema, habilidade BNCC (ex: EF09MA03) ou enunciado...">
+        </div>
+        <div class="grid-3" style="margin-bottom: 8px;">
+          <select id="filter-q-materia" aria-label="Filtrar por matéria"><option value="">Matéria: Todas</option></select>
+          <select id="filter-q-ano" aria-label="Filtrar por ano"><option value="">Ano: Todos</option></select>
+          <select id="filter-q-bimestre" aria-label="Filtrar por bimestre">
+            <option value="">Bimestre: Todos</option>
+            <option value="1º Bimestre">1º Bimestre</option>
+            <option value="2º Bimestre">2º Bimestre</option>
+            <option value="3º Bimestre">3º Bimestre</option>
+            <option value="4º Bimestre">4º Bimestre</option>
+          </select>
+        </div>
+        <div class="grid-3">
+          <select id="filter-q-tipo" aria-label="Filtrar por tipo">
+            <option value="">Tipo: Todos</option>
+            <option value="objetiva">Objetiva</option>
+            <option value="dissertativa">Dissertativa</option>
+          </select>
+          <select id="filter-q-diff" aria-label="Filtrar por dificuldade">
+            <option value="">Dificuldade: Todas</option>
+            <option value="facil">Fácil</option>
+            <option value="medio">Médio</option>
+            <option value="dificil">Difícil</option>
+            <option value="desafio">Desafio</option>
+          </select>
+          <select id="filter-q-bloom" aria-label="Filtrar por Bloom">
+            <option value="">Bloom: Todos</option>
+            <option value="n1">N1 · Lembrar/Compreender</option>
+            <option value="n2">N2 · Aplicar</option>
+            <option value="n3">N3 · Analisar</option>
+            <option value="n4">N4 · Avaliar/Criar</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="questions-list"></div>
+    </section>
+
+    <!-- ======================================================================
+         ABA 4: ESCOLAS
+         ====================================================================== -->
+    <section id="panel-schools" class="tab-panel">
+      <div class="section-head">
+        <h2 class="section-title">Escolas Cadastradas</h2>
+        <button type="button" class="btn btn-primary" data-action="new-school">+ Nova Escola</button>
+      </div>
+      <div id="schools-list"></div>
+    </section>
+
+    <!-- ======================================================================
+         ABA 5: BACKUP
+         ====================================================================== -->
+    <section id="panel-backup" class="tab-panel">
+      <div class="section-head">
+        <h2 class="section-title">Backup Local</h2>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Status do Banco de Dados</span>
+          <span class="tag tag-accent" id="db-engine-badge">Verificando...</span>
+        </div>
+        <div class="db-stat-grid">
+          <div class="db-stat-box">
+            <div class="db-stat-num" id="db-stat-questions">0</div>
+            <div class="db-stat-lbl">Questões</div>
+          </div>
+          <div class="db-stat-box">
+            <div class="db-stat-num" id="db-stat-schools">0</div>
+            <div class="db-stat-lbl">Escolas</div>
+          </div>
+          <div class="db-stat-box">
+            <div class="db-stat-num" id="db-stat-templates">0</div>
+            <div class="db-stat-lbl">Modelos</div>
+          </div>
+        </div>
+        <div class="muted" id="db-storage-estimate">Calculando uso de armazenamento...</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Exportar e Importar Banco Completo</span>
+        </div>
+        <p class="muted" style="margin-top: 0;">Salve uma cópia de segurança em arquivo <code>.json</code> para transferir entre dispositivos ou restaurar seus dados.</p>
+        <div class="actions-row">
+          <button type="button" class="btn btn-primary" data-action="export-db">Exportar Backup (.json)</button>
+          <button type="button" class="btn btn-outline" data-action="import-db-trigger">Importar Backup (.json)</button>
+          <button type="button" class="btn btn-danger" data-action="reset-db">Restaurar Padrões</button>
+        </div>
+        <input type="file" id="import-db-file" accept=".json,application/json" style="display: none;">
+      </div>
+    </section>
+  </div>
+
+  <!-- ========================================================================
+       ÁREA DE IMPRESSÃO (APENAS EM @media print)
+       ======================================================================== -->
+  <div id="print-stage"></div>
+
+  <!-- ========================================================================
+       BARRA INFERIOR FLUTUANTE (FILHA DIRETA DO BODY)
+       ======================================================================== -->
+  <nav class="floating-dock" aria-label="Navegação principal">
+    <button type="button" class="dock-btn active" data-tab="exam">
+      <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+      <span>Prova</span>
+    </button>
+    <button type="button" class="dock-btn" data-tab="templates">
+      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+      <span>Modelos</span>
+    </button>
+    <button type="button" class="dock-btn" data-tab="questions">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      <span>Questões</span>
+    </button>
+    <button type="button" class="dock-btn" data-tab="schools">
+      <svg viewBox="0 0 24 24"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg>
+      <span>Escolas</span>
+    </button>
+    <button type="button" class="dock-btn" data-tab="backup">
+      <svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+      <span>Backup</span>
+    </button>
+  </nav>
+
+  <!-- ========================================================================
+       MODAL 1: MODELO DE PROVA
+       ======================================================================== -->
+  <div class="modal-backdrop" id="modal-template">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2 id="modal-template-title">Novo Modelo</h2>
+        <button type="button" class="btn btn-outline" data-action="close-modals">Fechar</button>
+      </div>
+      <form id="form-template">
+        <input type="hidden" id="tpl-id">
+        <div class="field">
+          <label for="tpl-name">Nome do Modelo *</label>
+          <input type="text" id="tpl-name" required placeholder="Ex: Paisagem Compacto 2 Colunas">
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="tpl-orientation">Orientação do Papel</label>
+            <select id="tpl-orientation">
+              <option value="portrait">Retrato (A4 Vertical)</option>
+              <option value="landscape">Paisagem (A4 Horizontal)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="tpl-columns">Colunas de Questões</label>
+            <select id="tpl-columns">
+              <option value="1">1 Coluna</option>
+              <option value="2">2 Colunas</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="tpl-header">Estilo de Cabeçalho</label>
+            <select id="tpl-header">
+              <option value="latex">Caixas Arredondadas (LaTeX)</option>
+              <option value="compact">Faixa Compacta</option>
+              <option value="grid">Tradicional em Grade</option>
+              <option value="minimal">Minimalista</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="tpl-qbar">Barra da Questão</label>
+            <select id="tpl-qbar">
+              <option value="fill">Faixa cinza</option>
+              <option value="line">Linha inferior</option>
+              <option value="plain">Negrito simples</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid-3">
+          <div class="field">
+            <label for="tpl-font">Fonte</label>
+            <select id="tpl-font">
+              <option value="serif">Serifada (LaTeX/Times)</option>
+              <option value="sans">Sem Serifa (Inter/Arial)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="tpl-size">Tamanho da Fonte</label>
+            <select id="tpl-size">
+              <option value="9">9 pt (Compacto)</option>
+              <option value="10">10 pt (Padrão)</option>
+              <option value="11">11 pt (Confortável)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="tpl-margin">Margens A4</label>
+            <select id="tpl-margin">
+              <option value="normal">Normal (12 mm)</option>
+              <option value="compact">Compacta (8 mm)</option>
+            </select>
+          </div>
+        </div>
+        <div class="field" style="margin-top: 8px;">
+          <label class="switch-row">
+            <span>Exibir logos institucionais no cabeçalho</span>
+            <input type="checkbox" id="tpl-show-logos" checked>
+          </label>
+          <label class="switch-row">
+            <span>Exibir caixa de orientações e espaço para NOTA</span>
+            <input type="checkbox" id="tpl-show-guide" checked>
+          </label>
+          <label class="switch-row">
+            <span>Exibir rodapé da escola/turma</span>
+            <input type="checkbox" id="tpl-show-footer" checked>
+          </label>
+        </div>
+        <div class="actions-row" style="justify-content: flex-end; margin-top: 14px;">
+          <button type="button" class="btn btn-outline" data-action="close-modals">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar Modelo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       MODAL 2: QUESTÃO
+       ======================================================================== -->
+  <div class="modal-backdrop" id="modal-question">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2 id="modal-question-title">Nova Questão</h2>
+        <button type="button" class="btn btn-outline" data-action="close-modals">Fechar</button>
+      </div>
+      <form id="form-question">
+        <input type="hidden" id="q-id">
+        <div class="field">
+          <label for="q-type">Tipo de Questão</label>
+          <select id="q-type">
+            <option value="dissertativa">Dissertativa</option>
+            <option value="objetiva">Objetiva (Múltipla Escolha)</option>
+          </select>
+        </div>
+        <div class="grid-3">
+          <div class="field">
+            <label for="q-materia">Matéria / Disciplina</label>
+            <input type="text" id="q-materia" placeholder="Ex: Matemática">
+          </div>
+          <div class="field">
+            <label for="q-ano">Ano / Série</label>
+            <input type="text" id="q-ano" placeholder="Ex: 9º Ano">
+          </div>
+          <div class="field">
+            <label for="q-bimestre">Bimestre</label>
+            <select id="q-bimestre">
+              <option value="1º Bimestre">1º Bimestre</option>
+              <option value="2º Bimestre">2º Bimestre</option>
+              <option value="3º Bimestre">3º Bimestre</option>
+              <option value="4º Bimestre">4º Bimestre</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="q-difficulty">Dificuldade (4 níveis)</label>
+            <select id="q-difficulty">
+              <option value="facil">Fácil</option>
+              <option value="medio">Médio</option>
+              <option value="dificil">Difícil</option>
+              <option value="desafio">Desafio</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="q-bloom">Taxonomia de Bloom (4 níveis)</label>
+            <select id="q-bloom">
+              <option value="n1">N1 · Lembrar / Compreender</option>
+              <option value="n2">N2 · Aplicar</option>
+              <option value="n3">N3 · Analisar</option>
+              <option value="n4">N4 · Avaliar / Criar</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid-3">
+          <div class="field">
+            <label for="q-bncc">Habilidade BNCC</label>
+            <input type="text" id="q-bncc" placeholder="Ex: EF09MA03">
+          </div>
+          <div class="field">
+            <label for="q-topic">Tema / Assunto</label>
+            <input type="text" id="q-topic" placeholder="Ex: Radicais">
+          </div>
+          <div class="field">
+            <label for="q-points">Pontuação *</label>
+            <input type="text" id="q-points" required placeholder="Ex: 1 ponto">
+          </div>
+        </div>
+        <div class="field">
+          <label for="q-statement">Enunciado (suporta LaTeX com $...$ e $$...$$) *</label>
+          <textarea id="q-statement" rows="3" required></textarea>
+        </div>
+
+        <div class="field">
+          <label>Ilustração do Enunciado (opcional — Upload PNG/JPG/SVG ou código SVG inline)</label>
+          <input type="hidden" id="q-img-dataurl">
+          <input type="file" id="q-img-file" accept="image/*,.svg" style="display: none;">
+          <div class="actions-row" style="margin-bottom: 6px;">
+            <button type="button" class="btn btn-outline" data-action="pick-q-img">Enviar imagem</button>
+            <button type="button" class="btn btn-danger" data-action="clear-q-img">Remover ilustração</button>
+          </div>
+          <textarea id="q-img-svg" rows="2" placeholder="Ou cole aqui o código &lt;svg ...&gt;...&lt;/svg&gt; inline"></textarea>
+          <div id="q-img-preview" class="img-preview-box" style="display: none;"></div>
+        </div>
+
+        <div class="field">
+          <label for="q-fonte">Fonte / Referência (opcional)</label>
+          <input type="text" id="q-fonte" placeholder="Ex: IBGE, 2025 · Adaptado de reportagem...">
+        </div>
+
+        <div id="q-dissertativa-fields">
+          <div class="field">
+            <label for="q-subitems">Subitens (opcional, um por linha; use || para separar gabarito)</label>
+            <textarea id="q-subitems" rows="3" placeholder="a) Calcule $2^3$ || $8$"></textarea>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="q-subcols">Colunas dos Subitens</label>
+              <select id="q-subcols">
+                <option value="1">1 Coluna</option>
+                <option value="2">2 Colunas</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="q-space">Espaço para resposta (mm)</label>
+              <input type="number" id="q-space" min="0" max="80" value="12">
+            </div>
+          </div>
+          <div class="field">
+            <label for="q-answer">Resolução / Gabarito Esperado</label>
+            <textarea id="q-answer" rows="2"></textarea>
+          </div>
+        </div>
+
+        <div id="q-objetiva-fields" style="display: none;">
+          <div class="grid-2">
+            <div class="field">
+              <label for="q-alt-type">Formato das alternativas</label>
+              <select id="q-alt-type">
+                <option value="texto">Texto (com LaTeX)</option>
+                <option value="imagem">Imagens (SVG / Upload — Grade 2×2)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="q-correct">Alternativa Correta</label>
+              <select id="q-correct">
+                <option value="A">A</option>
+                <option value="B">B</option>
+                <option value="C">C</option>
+                <option value="D">D</option>
+                <option value="E">E</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="q-alts-text-wrap" class="grid-2">
+            <div class="field"><label for="q-alt-0">Alternativa A *</label><input type="text" id="q-alt-0"></div>
+            <div class="field"><label for="q-alt-1">Alternativa B *</label><input type="text" id="q-alt-1"></div>
+            <div class="field"><label for="q-alt-2">Alternativa C</label><input type="text" id="q-alt-2"></div>
+            <div class="field"><label for="q-alt-3">Alternativa D</label><input type="text" id="q-alt-3"></div>
+            <div class="field"><label for="q-alt-4">Alternativa E (opcional)</label><input type="text" id="q-alt-4"></div>
+          </div>
+
+          <div id="q-alts-img-wrap" style="display: none;">
+            <div class="muted" style="margin-bottom: 8px;">Envie uma imagem ou cole código <code>&lt;svg&gt;</code> para cada alternativa (A–D, opcional E):</div>
+            <div id="q-alts-img-editors"></div>
+          </div>
+
+          <div class="field">
+            <label for="q-explanation">Resolução Comentada (Gabarito)</label>
+            <textarea id="q-explanation" rows="2"></textarea>
+          </div>
+        </div>
+
+        <div class="actions-row" style="justify-content: flex-end; margin-top: 14px;">
+          <button type="button" class="btn btn-outline" data-action="close-modals">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar Questão</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       MODAL 3: ESCOLA
+       ======================================================================== -->
+  <div class="modal-backdrop" id="modal-school">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2 id="modal-school-title">Nova Escola</h2>
+        <button type="button" class="btn btn-outline" data-action="close-modals">Fechar</button>
+      </div>
+      <form id="form-school">
+        <input type="hidden" id="sc-id">
+        <input type="hidden" id="sc-logo-left">
+        <input type="hidden" id="sc-logo-right">
+        <div class="field">
+          <label for="sc-name">Nome da Escola *</label>
+          <input type="text" id="sc-name" required placeholder="Ex: E.M. Waldemar Belisário">
+        </div>
+        <div class="field">
+          <label for="sc-network">Prefeitura / Rede de Ensino</label>
+          <input type="text" id="sc-network" placeholder="Ex: Prefeitura Municipal de Ilhabela · Secretaria de Educação">
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>Logo Esquerdo (Prefeitura)</label>
+            <div class="school-logos-row">
+              <div class="school-logo-thumb" id="sc-prev-left"></div>
+              <div class="actions-row">
+                <button type="button" class="btn btn-outline" data-action="pick-logo" data-side="left">Enviar</button>
+                <button type="button" class="btn btn-danger" data-action="clear-logo" data-side="left">Remover</button>
+              </div>
+            </div>
+            <input type="file" id="sc-file-left" accept="image/*" style="display: none;">
+          </div>
+          <div class="field">
+            <label>Logo Direito (Escola)</label>
+            <div class="school-logos-row">
+              <div class="school-logo-thumb" id="sc-prev-right"></div>
+              <div class="actions-row">
+                <button type="button" class="btn btn-outline" data-action="pick-logo" data-side="right">Enviar</button>
+                <button type="button" class="btn btn-danger" data-action="clear-logo" data-side="right">Remover</button>
+              </div>
+            </div>
+            <input type="file" id="sc-file-right" accept="image/*" style="display: none;">
+          </div>
+        </div>
+        <div class="actions-row" style="justify-content: flex-end; margin-top: 14px;">
+          <button type="button" class="btn btn-outline" data-action="close-modals">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar Escola</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       MODAL 4: CONFIRMAÇÃO
+       ======================================================================== -->
+  <div class="modal-backdrop" id="modal-confirm">
+    <div class="modal-box" style="max-width: 420px;">
+      <div class="modal-head">
+        <h2 id="confirm-title">Confirmar ação</h2>
+      </div>
+      <p id="confirm-msg" class="muted" style="margin-top: 0;"></p>
+      <div class="actions-row" style="justify-content: flex-end;">
+        <button type="button" class="btn btn-outline" data-action="close-modals">Cancelar</button>
+        <button type="button" class="btn btn-danger" id="confirm-ok">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'provasfacil_offline_v9';
+      const IDB_NAME = 'GeradorProvasDB';
+      const IDB_VERSION = 2;
+      const $ = id => document.getElementById(id);
+
+      const DIFF_META = {
+        facil: { label: 'Fácil', cls: 'tag-diff-facil', barCls: 'c-facil', dot: '#2D6A4F' },
+        medio: { label: 'Médio', cls: 'tag-diff-medio', barCls: 'c-medio', dot: '#D49A2A' },
+        dificil: { label: 'Difícil', cls: 'tag-diff-dificil', barCls: 'c-dificil', dot: '#C85A32' },
+        desafio: { label: 'Desafio', cls: 'tag-diff-desafio', barCls: 'c-desafio', dot: '#9B2226' }
+      };
+
+      const BLOOM_META = {
+        n1: { label: 'N1 · Lembrar/Compreender', short: 'N1 Lembr./Compr.', barCls: 'c-n1', dot: '#52796F' },
+        n2: { label: 'N2 · Aplicar', short: 'N2 Aplicar', barCls: 'c-n2', dot: '#3D5A80' },
+        n3: { label: 'N3 · Analisar', short: 'N3 Analisar', barCls: 'c-n3', dot: '#6D597A' },
+        n4: { label: 'N4 · Avaliar/Criar', short: 'N4 Aval./Criar', barCls: 'c-n4', dot: '#1B4332' }
+      };
+
+      const BALANCER_PRESETS = {
+        diagnostica: { d: { facil: 50, medio: 35, dificil: 15, desafio: 0 }, b: { n1: 50, n2: 35, n3: 15, n4: 0 } },
+        equilibrada: { d: { facil: 30, medio: 40, dificil: 20, desafio: 10 }, b: { n1: 25, n2: 35, n3: 25, n4: 15 } },
+        aprofundamento: { d: { facil: 10, medio: 30, dificil: 35, desafio: 25 }, b: { n1: 10, n2: 25, n3: 35, n4: 30 } }
+      };
+
+      const DEFAULT_LOGO_LEFT = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" rx="20" fill="#1B4332"/><path d="M60 22l32 14v24c0 22-14 36-32 42-18-6-32-20-32-42V36l32-14z" fill="none" stroke="#FFFFFF" stroke-width="5"/><text x="60" y="68" text-anchor="middle" fill="#FFFFFF" font-family="Arial,sans-serif" font-size="22" font-weight="700">PMI</text></svg>'
+      );
+
+      const DEFAULT_LOGO_RIGHT = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" rx="20" fill="#EBF3EE" stroke="#1B4332" stroke-width="4"/><circle cx="60" cy="60" r="38" fill="none" stroke="#1B4332" stroke-width="4"/><text x="60" y="67" text-anchor="middle" fill="#1B4332" font-family="Arial,sans-serif" font-size="22" font-weight="700">EMWB</text></svg>'
+      );
+
+      const DEFAULT_OMR_GUIDE = [
+        'Utilize caneta esferográfica de tinta azul ou preta.',
+        'Preencha completamente o círculo correspondente à alternativa escolhida.',
+        'Marque apenas uma alternativa por questão; rasuras ou dupla marcação anulam o item.'
+      ].join('\n');
+
+      let idbInstance = null;
+      let usingIndexedDB = false;
+      let pendingConfirm = null;
+      let toastTimer = null;
+
+      function esc(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function showToast(msg) {
+        const el = $('toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+      }
+
+      function renderMath(el) {
+        if (!el) return;
+        try {
+          if (typeof window.renderMathInElement === 'function') {
+            window.renderMathInElement(el, {
+              delimiters: [
+                { left: '$$', right: '$$', display: true },
+                { left: '$', right: '$', display: false },
+                { left: '\\(', right: '\\)', display: false },
+                { left: '\\[', right: '\\]', display: true }
+              ],
+              throwOnError: false
+            });
+          }
+        } catch (err) {
+          // Offline sem KaTeX carregado: mantém o texto original
+        }
+      }
+
+      function normalizeDifficulty(val) {
+        const s = String(val || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+        if (s === 'facil' || s === 'easy' || s === '1') return 'facil';
+        if (s === 'medio' || s === 'media' || s === 'medium' || s === '2') return 'medio';
+        if (s === 'dificil' || s === 'hard' || s === '3') return 'dificil';
+        if (s === 'desafio' || s === 'challenge' || s === '4') return 'desafio';
+        return 'medio';
+      }
+
+      function normalizeBloom(val) {
+        const s = String(val || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+        if (s === 'n1' || s.includes('lembr') || s.includes('compreend') || s === '1') return 'n1';
+        if (s === 'n2' || s.includes('aplic') || s === '2') return 'n2';
+        if (s === 'n3' || s.includes('analis') || s === '3') return 'n3';
+        if (s === 'n4' || s.includes('avali') || s.includes('cria') || s === '4') return 'n4';
+        return 'n2';
+      }
+
+      function normalizeBimestre(val) {
+        const s = String(val || '').toLowerCase().trim();
+        if (s.includes('2')) return '2º Bimestre';
+        if (s.includes('3')) return '3º Bimestre';
+        if (s.includes('4')) return '4º Bimestre';
+        return '1º Bimestre';
+      }
+
+      function renderVisualAsset(val, altText) {
+        const s = String(val || '').trim();
+        if (!s) return '';
+        if (s.startsWith('<svg')) return s;
+        if (s.startsWith('data:image/') || s.startsWith('http://') || s.startsWith('https://')) {
+          return `<img src="${esc(s)}" alt="${esc(altText || 'Ilustração')}">`;
+        }
+        return '';
+      }
+
+      function createDefaultTemplates() {
+        return [
+          {
+            id: 'tpl-latex',
+            name: 'Padrão LaTeX (Retrato 2 Col.)',
+            orientation: 'portrait',
+            columns: 2,
+            headerStyle: 'latex',
+            qBarStyle: 'fill',
+            font: 'serif',
+            fontSize: '10',
+            margin: 'normal',
+            showLogos: true,
+            showGuide: true,
+            showFooter: true
+          },
+          {
+            id: 'tpl-landscape',
+            name: 'Paisagem Compacto (2 Col.)',
+            orientation: 'landscape',
+            columns: 2,
+            headerStyle: 'compact',
+            qBarStyle: 'line',
+            font: 'sans',
+            fontSize: '9',
+            margin: 'compact',
+            showLogos: true,
+            showGuide: true,
+            showFooter: true
+          },
+          {
+            id: 'tpl-classic',
+            name: 'Clássico 1 Coluna',
+            orientation: 'portrait',
+            columns: 1,
+            headerStyle: 'grid',
+            qBarStyle: 'plain',
+            font: 'serif',
+            fontSize: '11',
+            margin: 'normal',
+            showLogos: true,
+            showGuide: true,
+            showFooter: true
+          }
+        ];
+      }
+
+      function createDefaultDB() {
+        return {
+          schools: [
+            {
+              id: 'esc-1',
+              name: 'E.M. Waldemar Belisário',
+              network: 'Prefeitura Municipal de Ilhabela · Secretaria Municipal de Educação',
+              logoLeft: DEFAULT_LOGO_LEFT,
+              logoRight: DEFAULT_LOGO_RIGHT
+            }
+          ],
+          templates: createDefaultTemplates(),
+          questions: [
+            {
+              id: 'q-1', type: 'dissertativa', tipo: 'dissertativa',
+              materia: 'Matemática', ano: '9º Ano', bimestre: '1º Bimestre', dificuldade: 'facil', bloom: 'n1',
+              bncc: 'EF09MA03', topic: 'Potenciação e Radiciação', points: '1,5 pontos',
+              statement: 'Calcule o valor de cada expressão numérica a seguir:',
+              imagemSvg: '', imagemDataUrl: '', fonte: '', altTipo: 'texto', altImagens: ['', '', '', '', ''],
+              subitems: 'a) $\\left(\\frac{1}{3}\\right)^3$ || $\\frac{1}{27}$\nb) $(0,2)^2$ || $0,04$\nc) $\\frac{3^2 \\cdot 3^3}{3^5}$ || $1$\nd) $\\sqrt[4]{81}$ || $3$',
+              subCols: 2, answer: '', spaceMm: 10
+            },
+            {
+              id: 'q-2', type: 'dissertativa', tipo: 'dissertativa',
+              materia: 'Matemática', ano: '9º Ano', bimestre: '1º Bimestre', dificuldade: 'medio', bloom: 'n2',
+              bncc: 'EF09MA04', topic: 'Radicais', points: '1 ponto',
+              statement: 'Simplifique os radicais a seguir, fatorando o radicando:',
+              imagemSvg: '', imagemDataUrl: '', fonte: '', altTipo: 'texto', altImagens: ['', '', '', '', ''],
+              subitems: 'a) $\\sqrt{27}$ || $3\\sqrt{3}$\nb) $\\sqrt[3]{40}$ || $2\\sqrt[3]{5}$',
+              subCols: 2, answer: '', spaceMm: 12
+            },
+            {
+              id: 'q-3', type: 'dissertativa', tipo: 'dissertativa',
+              materia: 'Matemática', ano: '9º Ano', bimestre: '1º Bimestre', dificuldade: 'medio', bloom: 'n3',
+              bncc: 'EF09MA10', topic: 'Retas paralelas e transversais', points: '1,5 pontos',
+              statement: 'Duas retas paralelas $r \\parallel s$ são cortadas por uma transversal $t$, formando dois ângulos colaterais internos de medidas $(2x + 10)^\\circ$ e $(x + 20)^\\circ$. Determine o valor de $x$ e a medida de cada ângulo.',
+              imagemSvg: '', imagemDataUrl: '', fonte: '', altTipo: 'texto', altImagens: ['', '', '', '', ''],
+              subitems: '', subCols: 1, answer: '$(2x+10)+(x+20)=180 \\Rightarrow 3x=150 \\Rightarrow x=50^\\circ$. Ângulos: $110^\\circ$ e $70^\\circ$.', spaceMm: 14
+            },
+            {
+              id: 'q-4', type: 'dissertativa', tipo: 'dissertativa',
+              materia: 'Matemática', ano: '9º Ano', bimestre: '1º Bimestre', dificuldade: 'facil', bloom: 'n1',
+              bncc: 'EF09MA03', topic: 'Expoentes fracionários', points: '1 ponto',
+              statement: 'Reescreva as potências na forma de radical e os radicais na forma de potência:',
+              imagemSvg: '', imagemDataUrl: '', fonte: '', altTipo: 'texto', altImagens: ['', '', '', '', ''],
+              subitems: 'a) $2^{\\frac{5}{3}}$ || $\\sqrt[3]{2^5}$\nb) $\\sqrt[4]{7^3}$ || $7^{\\frac{3}{4}}$',
+              subCols: 2, answer: '', spaceMm: 10
+            },
+            {
+              id: 'q-5', type: 'dissertativa', tipo: 'dissertativa',
+              materia: 'Matemática', ano: '9º Ano', bimestre: '1º Bimestre', dificuldade: 'dificil', bloom: 'n3',
+              bncc: 'EF09MA14', topic: 'Teorema de Tales', points: '1,5 pontos',
+              statement: 'Um feixe de três retas paralelas $r \\parallel s \\parallel v$ determina sobre uma transversal $t$ segmentos de $3\\text{ cm}$ e $9\\text{ cm}$, e sobre outra transversal $u$ segmentos de $7\\text{ cm}$ e $x$. Determine o valor de $x$.',
+              imagemSvg: '', imagemDataUrl: '', fonte: '', altTipo: 'texto', altImagens: ['', '', '', '', ''],
+              subitems: '', subCols: 1, answer: '$\\frac{3}{9}=\\frac{7}{x} \\Rightarrow x=21\\text{ cm}$.', spaceMm: 14
+            },
+            {
+              id: 'q-6', type: 'dissertativa', tipo: 'dissertativa',
+              materia: 'Matemática', ano: '9º Ano', bimestre: '1º Bimestre', dificuldade: 'desafio', bloom: 'n4',
+              bncc: 'EF09MA14', topic: 'Semelhança de triângulos', points: '1,5 pontos',
+              statement: 'Uma pessoa de $1,80\\text{ m}$ projeta uma sombra de $2\\text{ m}$ enquanto está a $6\\text{ m}$ da base de uma árvore. Elabore a proporção geométrica adequada e determine a altura $x$ da árvore.',
+              imagemSvg: '', imagemDataUrl: '', fonte: '', altTipo: 'texto', altImagens: ['', '', '', '', ''],
+              subitems: '', subCols: 1, answer: '$\\frac{x}{1,80}=\\frac{2+6}{2} \\Rightarrow x=7,20\\text{ m}$.', spaceMm: 16
+            },
+            {
+              id: 'q-7', type: 'objetiva', tipo: 'objetiva',
+              materia: 'Matemática', ano: '9º Ano', bimestre: '1º Bimestre', dificuldade: 'facil', bloom: 'n1',
+              bncc: 'EF09MA03', topic: 'Notação científica', points: '1 ponto',
+              statement: 'A distância média entre a Terra e o Sol é de aproximadamente $150\\,000\\,000\\text{ km}$. Em notação científica, essa medida corresponde a:',
+              imagemSvg: '', imagemDataUrl: '', fonte: '', altTipo: 'texto', altImagens: ['', '', '', '', ''],
+              alternatives: ['$1,5 \\times 10^6\\text{ km}$', '$1,5 \\times 10^7\\text{ km}$', '$1,5 \\times 10^8\\text{ km}$', '$15 \\times 10^7\\text{ km}$', ''],
+              correct: 'C', answer: 'Deslocando a vírgula $8$ casas para a esquerda, temos $1,5 \\times 10^8\\text{ km}$.',
+              subitems: '', subCols: 1, spaceMm: 0
+            },
+            {
+              id: 'q-8', type: 'objetiva', tipo: 'objetiva',
+              materia: 'Matemática', ano: '9º Ano', bimestre: '1º Bimestre', dificuldade: 'medio', bloom: 'n2',
+              bncc: 'EF09MA09', topic: 'Fatoração algébrica', points: '1 ponto',
+              statement: 'Qual é a forma fatorada da expressão algébrica $x^2 - 16$?',
+              imagemSvg: '', imagemDataUrl: '', fonte: '', altTipo: 'texto', altImagens: ['', '', '', '', ''],
+              alternatives: ['$(x - 4)^2$', '$(x + 4)^2$', '$(x - 8)(x + 2)$', '$(x - 4)(x + 4)$', ''],
+              correct: 'D', answer: 'Diferença de quadrados: $x^2 - 4^2 = (x - 4)(x + 4)$.',
+              subitems: '', subCols: 1, spaceMm: 0
+            }
+          ],
+          exam: {
+            schoolId: 'esc-1',
+            templateId: 'tpl-latex',
+            title: 'Avaliação Bimestral de Matemática',
+            subject: 'Matemática',
+            teacher: 'Prof. Julio Souza',
+            grade: '9º Ano',
+            date: '___/___/2026',
+            guide: 'Leia atentamente cada questão. Apresente os cálculos nas questões dissertativas e utilize caneta azul ou preta nas respostas finais.',
+            mode: 'student',
+            omrPos: 'inicio',
+            omrGuide: DEFAULT_OMR_GUIDE,
+            dissertLoc: 'prova',
+            dissertStyle: 'branco',
+            selectedIds: ['q-1', 'q-2', 'q-3', 'q-5', 'q-7', 'q-8']
+          }
+        };
+      }
+
+      function normalizeDBData(parsed) {
+        if (!parsed || !Array.isArray(parsed.schools) || !Array.isArray(parsed.questions) || !parsed.exam) {
+          return createDefaultDB();
+        }
+        if (!Array.isArray(parsed.templates) || !parsed.templates.length) {
+          parsed.templates = createDefaultTemplates();
+        }
+        if (!parsed.exam.templateId) parsed.exam.templateId = parsed.templates[0].id;
+        if (!parsed.exam.schoolId && parsed.schools.length) parsed.exam.schoolId = parsed.schools[0].id;
+        if (!parsed.exam.omrPos) parsed.exam.omrPos = 'inicio';
+        if (typeof parsed.exam.omrGuide !== 'string') parsed.exam.omrGuide = DEFAULT_OMR_GUIDE;
+        if (!parsed.exam.dissertLoc) parsed.exam.dissertLoc = 'prova';
+        if (!parsed.exam.dissertStyle) parsed.exam.dissertStyle = 'branco';
+        if (!Array.isArray(parsed.exam.selectedIds)) parsed.exam.selectedIds = [];
+
+        parsed.questions.forEach(q => {
+          q.type = q.type === 'objetiva' ? 'objetiva' : 'dissertativa';
+          q.tipo = q.type;
+          q.materia = q.materia || 'Matemática';
+          q.ano = q.ano || '9º Ano';
+          q.bimestre = normalizeBimestre(q.bimestre);
+          q.dificuldade = normalizeDifficulty(q.dificuldade);
+          q.bloom = normalizeBloom(q.bloom);
+          q.imagemSvg = typeof q.imagemSvg === 'string' ? q.imagemSvg : '';
+          q.imagemDataUrl = typeof q.imagemDataUrl === 'string' ? q.imagemDataUrl : '';
+          q.fonte = typeof q.fonte === 'string' ? q.fonte : '';
+          q.altTipo = q.altTipo === 'imagem' ? 'imagem' : 'texto';
+          q.altImagens = Array.isArray(q.altImagens)
+            ? [0, 1, 2, 3, 4].map(i => String(q.altImagens[i] || ''))
+            : ['', '', '', '', ''];
+          if (q.type === 'objetiva' && !Array.isArray(q.alternatives)) {
+            q.alternatives = ['', '', '', '', ''];
+          }
+          if (Array.isArray(q.subitems)) {
+            q.subitems = q.subitems.join('\n');
+          }
+        });
+
+        return parsed;
+      }
+
+      /* ======================================================================
+         CAMADA INDEXEDDB COM TIMEOUT + FALLBACK LOCALSTORAGE / MEMÓRIA
+         ====================================================================== */
+      function openIndexedDB(timeoutMs) {
+        return new Promise((resolve, reject) => {
+          if (typeof window.indexedDB === 'undefined') {
+            reject(new Error('IndexedDB indisponível'));
+            return;
+          }
+          let settled = false;
+          const timer = setTimeout(() => {
+            if (!settled) {
+              settled = true;
+              reject(new Error('Timeout ao abrir IndexedDB'));
+            }
+          }, timeoutMs || 1800);
+
+          try {
+            const req = window.indexedDB.open(IDB_NAME, IDB_VERSION);
+            req.onupgradeneeded = ev => {
+              const idb = ev.target.result;
+              let qStore;
+              if (!idb.objectStoreNames.contains('questoes')) {
+                qStore = idb.createObjectStore('questoes', { keyPath: 'id' });
+              } else {
+                qStore = ev.target.transaction.objectStore('questoes');
+              }
+              if (!qStore.indexNames.contains('materia')) qStore.createIndex('materia', 'materia', { unique: false });
+              if (!qStore.indexNames.contains('ano')) qStore.createIndex('ano', 'ano', { unique: false });
+              if (!qStore.indexNames.contains('bimestre')) qStore.createIndex('bimestre', 'bimestre', { unique: false });
+              if (!qStore.indexNames.contains('bncc')) qStore.createIndex('bncc', 'bncc', { unique: false });
+              if (!qStore.indexNames.contains('tipo')) qStore.createIndex('tipo', 'tipo', { unique: false });
+              if (!qStore.indexNames.contains('dificuldade')) qStore.createIndex('dificuldade', 'dificuldade', { unique: false });
+              if (!qStore.indexNames.contains('bloom')) qStore.createIndex('bloom', 'bloom', { unique: false });
+
+              if (!idb.objectStoreNames.contains('escolas')) idb.createObjectStore('escolas', { keyPath: 'id' });
+              if (!idb.objectStoreNames.contains('modelos')) idb.createObjectStore('modelos', { keyPath: 'id' });
+              if (!idb.objectStoreNames.contains('config')) idb.createObjectStore('config', { keyPath: 'key' });
+            };
+            req.onsuccess = ev => {
+              if (!settled) {
+                settled = true;
+                clearTimeout(timer);
+                resolve(ev.target.result);
+              }
+            };
+            req.onerror = ev => {
+              if (!settled) {
+                settled = true;
+                clearTimeout(timer);
+                reject(ev.target.error || new Error('Erro IndexedDB'));
+              }
+            };
+            req.onblocked = () => {
+              if (!settled) {
+                settled = true;
+                clearTimeout(timer);
+                reject(new Error('IndexedDB bloqueado'));
+              }
+            };
+          } catch (err) {
+            if (!settled) {
+              settled = true;
+              clearTimeout(timer);
+              reject(err);
+            }
+          }
+        });
+      }
+
+      function idbGetAll(storeName) {
+        return new Promise((resolve, reject) => {
+          try {
+            const tx = idbInstance.transaction(storeName, 'readonly');
+            const req = tx.objectStore(storeName).getAll();
+            req.onsuccess = () => resolve(req.result || []);
+            req.onerror = () => reject(req.error);
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+
+      function idbGet(storeName, key) {
+        return new Promise((resolve, reject) => {
+          try {
+            const tx = idbInstance.transaction(storeName, 'readonly');
+            const req = tx.objectStore(storeName).get(key);
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+
+      function persistToIndexedDB(data) {
+        return new Promise((resolve, reject) => {
+          if (!idbInstance) { resolve(); return; }
+          try {
+            const tx = idbInstance.transaction(['questoes', 'escolas', 'modelos', 'config'], 'readwrite');
+            const qStore = tx.objectStore('questoes');
+            const sStore = tx.objectStore('escolas');
+            const mStore = tx.objectStore('modelos');
+            const cStore = tx.objectStore('config');
+            qStore.clear();
+            (data.questions || []).forEach(q => qStore.put(q));
+            sStore.clear();
+            (data.schools || []).forEach(s => sStore.put(s));
+            mStore.clear();
+            (data.templates || []).forEach(t => mStore.put(t));
+            cStore.put({ key: 'exam', value: data.exam });
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+
+      function loadFromLocalStorageSafe() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) return normalizeDBData(JSON.parse(raw));
+        } catch (err) {
+          // Sem acesso ao localStorage
+        }
+        return createDefaultDB();
+      }
+
+      let db = loadFromLocalStorageSafe();
+
+      function saveDB() {
+        if (usingIndexedDB && idbInstance) {
+          persistToIndexedDB(db).catch(() => {
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) {}
+          });
+        } else {
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+          } catch (err) {
+            showToast('Armazenamento local cheio. Exporte um backup.');
+          }
+        }
+      }
+
+      async function initStorage() {
+        try {
+          idbInstance = await openIndexedDB(1800);
+          usingIndexedDB = true;
+          const [questions, schools, templates, examCfg] = await Promise.all([
+            idbGetAll('questoes'),
+            idbGetAll('escolas'),
+            idbGetAll('modelos'),
+            idbGet('config', 'exam')
+          ]);
+          if (!questions.length && !schools.length && !templates.length) {
+            await persistToIndexedDB(db);
+          } else {
+            db = normalizeDBData({
+              questions,
+              schools,
+              templates,
+              exam: examCfg ? examCfg.value : createDefaultDB().exam
+            });
+          }
+        } catch (err) {
+          usingIndexedDB = false;
+        }
+        renderExamTab();
+        updateBackupStatus();
+      }
+
+      /* ======================================================================
+         MODAIS E NAVEGAÇÃO
+         ====================================================================== */
+      function openModal(id) {
+        const el = $(id);
+        if (el) el.classList.add('open');
+      }
+
+      function closeAllModals() {
+        document.querySelectorAll('.modal-backdrop.open').forEach(m => m.classList.remove('open'));
+        pendingConfirm = null;
+      }
+
+      function askConfirm(title, msg, onConfirm) {
+        $('confirm-title').textContent = title;
+        $('confirm-msg').textContent = msg;
+        pendingConfirm = onConfirm;
+        openModal('modal-confirm');
+      }
+
+      function switchTab(tabName) {
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + tabName));
+        document.querySelectorAll('.dock-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
+        if (tabName === 'exam') renderExamTab();
+        if (tabName === 'templates') renderTemplatesList();
+        if (tabName === 'questions') renderQuestionsList();
+        if (tabName === 'schools') renderSchoolsList();
+        if (tabName === 'backup') updateBackupStatus();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function downloadJSON(filename, obj) {
+        const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      }
+
+      /* ======================================================================
+         ESCOLAS, MODELOS, QUESTÕES E BACKUP
+         ====================================================================== */
+      function renderSchoolsList() {
+        const container = $('schools-list');
+        if (!db.schools.length) {
+          container.innerHTML = '<div class="card empty-state">Nenhuma escola cadastrada.</div>';
+          return;
+        }
+        container.innerHTML = db.schools.map(s => `
+          <div class="card">
+            <div class="school-logos-row">
+              <div class="school-logo-thumb">${s.logoLeft ? `<img src="${esc(s.logoLeft)}" alt="Logo esquerdo">` : '<span class="muted" style="font-size:0.7rem;">Esq.</span>'}</div>
+              <div class="school-logo-thumb">${s.logoRight ? `<img src="${esc(s.logoRight)}" alt="Logo direito">` : '<span class="muted" style="font-size:0.7rem;">Dir.</span>'}</div>
+              <div style="min-width:0; flex:1;">
+                <div class="card-title">${esc(s.name)}</div>
+                <div class="muted">${esc(s.network || 'Sem rede informada')}</div>
+              </div>
+            </div>
+            <div class="actions-row" style="justify-content: flex-end;">
+              <button type="button" class="btn btn-outline" data-action="edit-school" data-id="${esc(s.id)}">Editar</button>
+              <button type="button" class="btn btn-danger" data-action="delete-school" data-id="${esc(s.id)}">Excluir</button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      function openSchoolModal(id) {
+        const s = id ? db.schools.find(x => x.id === id) : null;
+        $('modal-school-title').textContent = s ? 'Editar Escola' : 'Nova Escola';
+        $('sc-id').value = s ? s.id : '';
+        $('sc-name').value = s ? s.name : '';
+        $('sc-network').value = s ? (s.network || '') : '';
+        $('sc-logo-left').value = s ? (s.logoLeft || '') : '';
+        $('sc-logo-right').value = s ? (s.logoRight || '') : '';
+        updateSchoolLogoPreviews();
+        openModal('modal-school');
+      }
+
+      function updateSchoolLogoPreviews() {
+        const l = $('sc-logo-left').value;
+        const r = $('sc-logo-right').value;
+        $('sc-prev-left').innerHTML = l ? `<img src="${esc(l)}" alt="Logo esquerdo">` : '<span class="muted" style="font-size:0.7rem;">Vazio</span>';
+        $('sc-prev-right').innerHTML = r ? `<img src="${esc(r)}" alt="Logo direito">` : '<span class="muted" style="font-size:0.7rem;">Vazio</span>';
+      }
+
+      function renderTemplatesList() {
+        const container = $('templates-list');
+        const hdrLabels = { latex: 'Caixas LaTeX', compact: 'Faixa Compacta', grid: 'Grade', minimal: 'Minimalista' };
+        container.innerHTML = db.templates.map(t => `
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">${esc(t.name)}</span>
+              ${db.exam.templateId === t.id ? '<span class="tag tag-accent">Em uso</span>' : ''}
+            </div>
+            <div class="meta-row">
+              <span class="tag">${t.orientation === 'landscape' ? 'Paisagem' : 'Retrato'}</span>
+              <span class="tag">${t.columns} ${t.columns === 1 ? 'Coluna' : 'Colunas'}</span>
+              <span class="tag">${hdrLabels[t.headerStyle] || t.headerStyle}</span>
+              <span class="tag">${t.font === 'serif' ? 'Serifada' : 'Sem Serifa'} · ${t.fontSize}pt</span>
+            </div>
+            <div class="actions-row" style="justify-content: flex-end; margin-top: 10px;">
+              <button type="button" class="btn btn-outline" data-action="export-template" data-id="${esc(t.id)}">Exportar</button>
+              <button type="button" class="btn btn-outline" data-action="dup-template" data-id="${esc(t.id)}">Duplicar</button>
+              <button type="button" class="btn btn-outline" data-action="edit-template" data-id="${esc(t.id)}">Editar</button>
+              <button type="button" class="btn btn-danger" data-action="delete-template" data-id="${esc(t.id)}">Excluir</button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      function openTemplateModal(id) {
+        const t = id ? db.templates.find(x => x.id === id) : null;
+        $('modal-template-title').textContent = t ? 'Editar Modelo' : 'Novo Modelo';
+        $('tpl-id').value = t ? t.id : '';
+        $('tpl-name').value = t ? t.name : '';
+        $('tpl-orientation').value = t ? t.orientation : 'portrait';
+        $('tpl-columns').value = t ? String(t.columns) : '2';
+        $('tpl-header').value = t ? t.headerStyle : 'latex';
+        $('tpl-qbar').value = t ? t.qBarStyle : 'fill';
+        $('tpl-font').value = t ? t.font : 'serif';
+        $('tpl-size').value = t ? String(t.fontSize) : '10';
+        $('tpl-margin').value = t ? t.margin : 'normal';
+        $('tpl-show-logos').checked = t ? t.showLogos !== false : true;
+        $('tpl-show-guide').checked = t ? t.showGuide !== false : true;
+        $('tpl-show-footer').checked = t ? t.showFooter !== false : true;
+        openModal('modal-template');
+      }
+
+      function populateFilterOptions(selectEl, values, allLabel) {
+        if (!selectEl) return;
+        const cur = selectEl.value;
+        const unique = Array.from(new Set(values.map(v => (v || '').trim()).filter(Boolean))).sort();
+        selectEl.innerHTML = `<option value="">${esc(allLabel)}</option>` +
+          unique.map(v => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(v)}</option>`).join('');
+      }
+
+      function renderQuestionsList() {
+        populateFilterOptions($('filter-q-materia'), db.questions.map(q => q.materia), 'Matéria: Todas');
+        populateFilterOptions($('filter-q-ano'), db.questions.map(q => q.ano), 'Ano: Todos');
+        const term = ($('search-questions').value || '').trim().toLowerCase();
+        const fMat = $('filter-q-materia').value;
+        const fAno = $('filter-q-ano').value;
+        const fBim = $('filter-q-bimestre').value;
+        const fTipo = $('filter-q-tipo').value;
+        const fDiff = $('filter-q-diff').value;
+        const fBloom = $('filter-q-bloom').value;
+
+        const filtered = db.questions.filter(q => {
+          if (fMat && q.materia !== fMat) return false;
+          if (fAno && q.ano !== fAno) return false;
+          if (fBim && normalizeBimestre(q.bimestre) !== fBim) return false;
+          if (fTipo && q.type !== fTipo) return false;
+          if (fDiff && normalizeDifficulty(q.dificuldade) !== fDiff) return false;
+          if (fBloom && normalizeBloom(q.bloom) !== fBloom) return false;
+          if (!term) return true;
+          return `${q.materia} ${q.ano} ${q.bimestre} ${q.bncc} ${q.topic} ${q.statement}`.toLowerCase().includes(term);
+        });
+
+        const container = $('questions-list');
+        if (!filtered.length) {
+          container.innerHTML = '<div class="card empty-state">Nenhuma questão encontrada.</div>';
+          return;
+        }
+
+        container.innerHTML = filtered.map(q => {
+          const dMeta = DIFF_META[normalizeDifficulty(q.dificuldade)];
+          const bMeta = BLOOM_META[normalizeBloom(q.bloom)];
+          const typeBadge = q.type === 'objetiva'
+            ? `<span class="tag tag-accent">Objetiva · ${esc(q.correct || 'A')}</span>`
+            : '<span class="tag">Dissertativa</span>';
+          const hasImg = Boolean((q.imagemSvg || '').trim() || (q.imagemDataUrl || '').trim());
+          const isAltImg = q.type === 'objetiva' && q.altTipo === 'imagem';
+          return `
+            <div class="card">
+              <div class="meta-row">
+                ${typeBadge}
+                <span class="tag">${esc(q.materia)}</span>
+                <span class="tag">${esc(normalizeBimestre(q.bimestre))}</span>
+                <span class="tag ${dMeta.cls}">${esc(dMeta.label)}</span>
+                <span class="tag tag-bloom">${esc(bMeta.short)}</span>
+                ${hasImg ? '<span class="tag tag-accent">Ilustrada</span>' : ''}
+                ${isAltImg ? '<span class="tag tag-accent">Alt. Imagem</span>' : ''}
+                <span class="tag">${esc(q.points)}</span>
+                ${q.bncc ? `<span class="tag tag-bncc">${esc(q.bncc)}</span>` : ''}
+                ${q.topic ? `<span class="tag">${esc(q.topic)}</span>` : ''}
+              </div>
+              <div class="q-preview-line">${esc(q.statement)}</div>
+              <div class="actions-row" style="justify-content: flex-end; margin-top: 12px;">
+                <button type="button" class="btn btn-outline" data-action="edit-question" data-id="${esc(q.id)}">Editar</button>
+                <button type="button" class="btn btn-danger" data-action="delete-question" data-id="${esc(q.id)}">Excluir</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+        renderMath(container);
+      }
+
+      function buildAltImgEditors() {
+        const letters = ['A', 'B', 'C', 'D', 'E'];
+        $('q-alts-img-editors').innerHTML = letters.map((L, i) => `
+          <div class="alt-img-editor-card">
+            <div class="actions-row" style="justify-content: space-between; margin-bottom: 6px;">
+              <strong style="font-size: 0.84rem;">Alternativa ${L}${i === 4 ? ' (opcional)' : ''}</strong>
+              <div class="actions-row">
+                <button type="button" class="btn btn-outline" style="min-height:36px;padding:0 10px;font-size:0.78rem;" data-action="pick-alt-img" data-idx="${i}">Upload</button>
+                <button type="button" class="btn btn-danger" style="min-height:36px;padding:0 10px;font-size:0.78rem;" data-action="clear-alt-img" data-idx="${i}">Limpar</button>
+              </div>
+            </div>
+            <input type="file" id="q-alt-img-file-${i}" accept="image/*,.svg" style="display:none;" data-alt-file-idx="${i}">
+            <textarea id="q-alt-img-val-${i}" rows="2" placeholder="Cole &lt;svg&gt;...&lt;/svg&gt; ou envie uma imagem acima" data-alt-val-idx="${i}"></textarea>
+            <div id="q-alt-img-prev-${i}" class="img-preview-box" style="display:none;"></div>
+          </div>
+        `).join('');
+      }
+
+      function updateQuestionImgPreview() {
+        const src = ($('q-img-dataurl').value || '').trim() || ($('q-img-svg').value || '').trim();
+        const prev = $('q-img-preview');
+        const html = renderVisualAsset(src, 'Pré-visualização da ilustração');
+        if (html) {
+          prev.innerHTML = html;
+          prev.style.display = 'flex';
+        } else {
+          prev.innerHTML = '';
+          prev.style.display = 'none';
+        }
+      }
+
+      function updateAltImgPreview(idx) {
+        const valEl = $('q-alt-img-val-' + idx);
+        const prev = $('q-alt-img-prev-' + idx);
+        if (!valEl || !prev) return;
+        const html = renderVisualAsset(valEl.value.trim(), 'Alternativa');
+        if (html) {
+          prev.innerHTML = html;
+          prev.style.display = 'flex';
+        } else {
+          prev.innerHTML = '';
+          prev.style.display = 'none';
+        }
+      }
+
+      function toggleAltTypeFields() {
+        const isImg = $('q-alt-type').value === 'imagem';
+        $('q-alts-text-wrap').style.display = isImg ? 'none' : 'grid';
+        $('q-alts-img-wrap').style.display = isImg ? 'block' : 'none';
+      }
+
+      function toggleQuestionTypeFields() {
+        const isObj = $('q-type').value === 'objetiva';
+        $('q-dissertativa-fields').style.display = isObj ? 'none' : 'block';
+        $('q-objetiva-fields').style.display = isObj ? 'block' : 'none';
+        if (isObj) toggleAltTypeFields();
+      }
+
+      function openQuestionModal(id) {
+        if (!$('q-alts-img-editors').children.length) buildAltImgEditors();
+        const q = id ? db.questions.find(x => x.id === id) : null;
+        $('modal-question-title').textContent = q ? 'Editar Questão' : 'Nova Questão';
+        $('q-id').value = q ? q.id : '';
+        $('q-type').value = q ? q.type : 'dissertativa';
+        $('q-materia').value = q ? (q.materia || 'Matemática') : (db.exam.subject || 'Matemática');
+        $('q-ano').value = q ? (q.ano || '9º Ano') : '9º Ano';
+        $('q-bimestre').value = q ? normalizeBimestre(q.bimestre) : '1º Bimestre';
+        $('q-difficulty').value = q ? normalizeDifficulty(q.dificuldade) : 'medio';
+        $('q-bloom').value = q ? normalizeBloom(q.bloom) : 'n2';
+        $('q-bncc').value = q ? (q.bncc || '') : '';
+        $('q-topic').value = q ? (q.topic || '') : '';
+        $('q-points').value = q ? (q.points || '1 ponto') : '1 ponto';
+        $('q-statement').value = q ? (q.statement || '') : '';
+        $('q-img-dataurl').value = q ? (q.imagemDataUrl || '') : '';
+        $('q-img-svg').value = q ? (q.imagemSvg || '') : '';
+        $('q-fonte').value = q ? (q.fonte || '') : '';
+        updateQuestionImgPreview();
+        $('q-subitems').value = q ? (q.subitems || '') : '';
+        $('q-subcols').value = q ? String(q.subCols || 1) : '1';
+        $('q-space').value = q ? (q.spaceMm ?? 12) : 12;
+        $('q-answer').value = q ? (q.answer || '') : '';
+        $('q-alt-type').value = q && q.altTipo === 'imagem' ? 'imagem' : 'texto';
+        const alts = (q && Array.isArray(q.alternatives)) ? q.alternatives : ['', '', '', '', ''];
+        const altImgs = (q && Array.isArray(q.altImagens)) ? q.altImagens : ['', '', '', '', ''];
+        for (let i = 0; i < 5; i++) {
+          $('q-alt-' + i).value = alts[i] || '';
+          $('q-alt-img-val-' + i).value = altImgs[i] || '';
+          updateAltImgPreview(i);
+        }
+        $('q-correct').value = q && q.correct ? q.correct : 'A';
+        $('q-explanation').value = q ? (q.answer || '') : '';
+        toggleQuestionTypeFields();
+        openModal('modal-question');
+      }
+
+      function updateBackupStatus() {
+        $('db-engine-badge').textContent = usingIndexedDB ? 'IndexedDB v2 ativo' : 'Fallback localStorage';
+        $('db-stat-questions').textContent = String(db.questions.length);
+        $('db-stat-schools').textContent = String(db.schools.length);
+        $('db-stat-templates').textContent = String(db.templates.length);
+        const approxKb = Math.round((JSON.stringify(db).length * 2) / 1024);
+        if (navigator.storage && typeof navigator.storage.estimate === 'function') {
+          navigator.storage.estimate().then(est => {
+            const usedMb = ((est.usage || 0) / (1024 * 1024)).toFixed(2);
+            const quotaMb = ((est.quota || 0) / (1024 * 1024)).toFixed(0);
+            $('db-storage-estimate').textContent = `Tamanho do banco: ~${approxKb} KB · Uso total do navegador: ${usedMb} MB de ${quotaMb} MB`;
+          }).catch(() => {
+            $('db-storage-estimate').textContent = `Tamanho estimado do banco: ~${approxKb} KB.`;
+          });
+        } else {
+          $('db-storage-estimate').textContent = `Tamanho estimado do banco: ~${approxKb} KB.`;
+        }
+      }
+
+      /* ======================================================================
+         DIAGNÓSTICO DE EQUILÍBRIO E MONTADOR AUTOMÁTICO
+         ====================================================================== */
+      function renderBalanceDiagnostics() {
+        const container = $('exam-balance-diag');
+        const selected = db.exam.selectedIds.map(id => db.questions.find(q => q.id === id)).filter(Boolean);
+        const total = selected.length;
+        if (!total) {
+          container.innerHTML = '<div class="muted">Selecione questões abaixo ou use o montador automático para visualizar o equilíbrio da prova.</div>';
+          return;
+        }
+        const dCount = { facil: 0, medio: 0, dificil: 0, desafio: 0 };
+        const bCount = { n1: 0, n2: 0, n3: 0, n4: 0 };
+        selected.forEach(q => {
+          dCount[normalizeDifficulty(q.dificuldade)]++;
+          bCount[normalizeBloom(q.bloom)]++;
+        });
+
+        const buildGroup = (title, keys, counts, meta) => {
+          const segs = keys.map(k => {
+            const pct = (counts[k] / total) * 100;
+            return pct > 0 ? `<div class="diag-seg ${meta[k].barCls}" style="width:${pct.toFixed(1)}%"></div>` : '';
+          }).join('');
+          const legend = keys.map(k => {
+            const pct = Math.round((counts[k] / total) * 100);
+            const lbl = meta[k].short || meta[k].label;
+            return `<div class="diag-legend-item"><span><span class="diag-dot" style="background:${meta[k].dot}"></span>${esc(lbl)}</span><strong>${counts[k]} (${pct}%)</strong></div>`;
+          }).join('');
+          return `
+            <div class="diag-group">
+              <div class="diag-label"><span>${esc(title)}</span><span>${total} ${total === 1 ? 'questão' : 'questões'}</span></div>
+              <div class="diag-bar">${segs}</div>
+              <div class="diag-legend">${legend}</div>
+            </div>
+          `;
+        };
+
+        container.innerHTML =
+          buildGroup('Dificuldade', ['facil', 'medio', 'dificil', 'desafio'], dCount, DIFF_META) +
+          buildGroup('Taxonomia de Bloom (4 níveis)', ['n1', 'n2', 'n3', 'n4'], bCount, BLOOM_META);
+      }
+
+      function computeTargets(total, pctMap) {
+        const keys = Object.keys(pctMap);
+        const nums = keys.map(k => Math.max(0, Number(pctMap[k]) || 0));
+        const sum = nums.reduce((a, b) => a + b, 0) || 1;
+        const targets = {};
+        const remainders = [];
+        let assigned = 0;
+        keys.forEach((k, i) => {
+          const exact = (nums[i] / sum) * total;
+          const base = Math.floor(exact);
+          targets[k] = base;
+          assigned += base;
+          remainders.push({ k, rem: exact - base });
+        });
+        remainders.sort((a, b) => b.rem - a.rem);
+        let idx = 0;
+        while (assigned < total && remainders.length) {
+          targets[remainders[idx % remainders.length].k]++;
+          assigned++;
+          idx++;
+        }
+        return targets;
+      }
+
+      function runBalancedBuilder() {
+        const totalReq = Math.max(1, parseInt($('bal-total').value, 10) || 6);
+        const fMat = $('bal-materia').value;
+        const fAno = $('bal-ano').value;
+        const fBim = $('bal-bimestre').value;
+        const fTipo = $('bal-tipo').value;
+        const pool = db.questions.filter(q => {
+          if (fMat && q.materia !== fMat) return false;
+          if (fAno && q.ano !== fAno) return false;
+          if (fBim && normalizeBimestre(q.bimestre) !== fBim) return false;
+          if (fTipo && q.type !== fTipo) return false;
+          return true;
+        });
+        if (!pool.length) {
+          showToast('Nenhuma questão encontrada para esses filtros.');
+          return;
+        }
+        const targetTotal = Math.min(totalReq, pool.length);
+        const dTargets = computeTargets(targetTotal, {
+          facil: $('bal-d-facil').value, medio: $('bal-d-medio').value,
+          dificil: $('bal-d-dificil').value, desafio: $('bal-d-desafio').value
+        });
+        const bTargets = computeTargets(targetTotal, {
+          n1: $('bal-b-n1').value, n2: $('bal-b-n2').value,
+          n3: $('bal-b-n3').value, n4: $('bal-b-n4').value
+        });
+        const dCur = { facil: 0, medio: 0, dificil: 0, desafio: 0 };
+        const bCur = { n1: 0, n2: 0, n3: 0, n4: 0 };
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        const chosen = [];
+        while (chosen.length < targetTotal && pool.length) {
+          let bestIdx = 0;
+          let bestScore = -Infinity;
+          for (let i = 0; i < pool.length; i++) {
+            const d = normalizeDifficulty(pool[i].dificuldade);
+            const b = normalizeBloom(pool[i].bloom);
+            const dNeed = dTargets[d] - dCur[d];
+            const bNeed = bTargets[b] - bCur[b];
+            const score = (dNeed > 0 ? dNeed * 3 + 2 : dNeed) + (bNeed > 0 ? bNeed * 3 + 2 : bNeed);
+            if (score > bestScore) { bestScore = score; bestIdx = i; }
+          }
+          const picked = pool.splice(bestIdx, 1)[0];
+          chosen.push(picked);
+          dCur[normalizeDifficulty(picked.dificuldade)]++;
+          bCur[normalizeBloom(picked.bloom)]++;
+        }
+        db.exam.selectedIds = chosen.map(q => q.id);
+        saveDB();
+        renderExamPicker();
+        renderExamPreview();
+        showToast(`Prova equilibrada montada com ${chosen.length} questões.`);
+      }
+
+      /* ======================================================================
+         PROVA: SELETOR, CONSTRUÇÃO DO DOCUMENTO A4 E ESCALA
+         ====================================================================== */
+      function renderExamTab() {
+        const ex = db.exam;
+        $('ex-school').innerHTML = db.schools.map(s => `<option value="${esc(s.id)}" ${s.id === ex.schoolId ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+        $('ex-template').innerHTML = db.templates.map(t => `<option value="${esc(t.id)}" ${t.id === ex.templateId ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
+        $('ex-title').value = ex.title || '';
+        $('ex-subject').value = ex.subject || '';
+        $('ex-teacher').value = ex.teacher || '';
+        $('ex-grade').value = ex.grade || '';
+        $('ex-date').value = ex.date || '';
+        $('ex-guide').value = ex.guide || '';
+        $('ex-omr-pos').value = ex.omrPos || 'inicio';
+        $('ex-omr-guide').value = ex.omrGuide || DEFAULT_OMR_GUIDE;
+        $('ex-dissert-loc').value = ex.dissertLoc || 'prova';
+        $('ex-dissert-style').value = ex.dissertStyle || 'branco';
+        $('btn-mode-student').classList.toggle('active', ex.mode !== 'teacher');
+        $('btn-mode-teacher').classList.toggle('active', ex.mode === 'teacher');
+
+        populateFilterOptions($('bal-materia'), db.questions.map(q => q.materia), 'Todas as matérias');
+        populateFilterOptions($('bal-ano'), db.questions.map(q => q.ano), 'Todos os anos');
+
+        renderExamPicker();
+        renderExamPreview();
+      }
+
+      function renderExamPicker() {
+        renderBalanceDiagnostics();
+        const selectedSet = new Set(db.exam.selectedIds);
+        $('selected-count-badge').textContent = `${selectedSet.size} selecionada${selectedSet.size === 1 ? '' : 's'}`;
+        const container = $('exam-picker');
+        if (!db.questions.length) {
+          container.innerHTML = '<div class="empty-state">Cadastre questões na aba Questões.</div>';
+          return;
+        }
+        container.innerHTML = db.questions.map(q => {
+          const isSel = selectedSet.has(q.id);
+          const dMeta = DIFF_META[normalizeDifficulty(q.dificuldade)];
+          const bMeta = BLOOM_META[normalizeBloom(q.bloom)];
+          const hasImg = Boolean((q.imagemSvg || '').trim() || (q.imagemDataUrl || '').trim());
+          return `
+            <label class="picker-item ${isSel ? 'selected' : ''}">
+              <input type="checkbox" data-action="toggle-q" data-id="${esc(q.id)}" ${isSel ? 'checked' : ''}>
+              <div class="picker-body">
+                <div class="meta-row">
+                  <span class="tag ${q.type === 'objetiva' ? 'tag-accent' : ''}">${q.type === 'objetiva' ? 'Objetiva' : 'Dissertativa'}</span>
+                  <span class="tag">${esc(q.materia)}</span>
+                  <span class="tag">${esc(normalizeBimestre(q.bimestre))}</span>
+                  <span class="tag ${dMeta.cls}">${esc(dMeta.label)}</span>
+                  <span class="tag tag-bloom">${esc(bMeta.short)}</span>
+                  ${hasImg ? '<span class="tag tag-accent">Ilustrada</span>' : ''}
+                  ${q.type === 'objetiva' && q.altTipo === 'imagem' ? '<span class="tag tag-accent">Alt. Imagem</span>' : ''}
+                  <span class="tag">${esc(q.points)}</span>
+                  ${q.bncc ? `<span class="tag tag-bncc">${esc(q.bncc)}</span>` : ''}
+                </div>
+                <div class="q-preview-line">${esc(q.statement)}</div>
+              </div>
+            </label>
+          `;
+        }).join('');
+        renderMath(container);
+      }
+
+      function buildOMRLegendSVG() {
+        return `
+          <svg width="138" height="44" viewBox="0 0 138 44" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;">
+            <text x="18" y="11" text-anchor="middle" font-size="8" font-weight="700" fill="#1B4332">Correto</text>
+            <circle cx="18" cy="26" r="9" fill="#111" stroke="#111" stroke-width="1.3"/>
+            <line x1="42" y1="6" x2="42" y2="38" stroke="#CCC" stroke-dasharray="2 2"/>
+            <text x="90" y="11" text-anchor="middle" font-size="8" font-weight="700" fill="#9B2226">Incorretos</text>
+            <circle cx="62" cy="26" r="9" fill="none" stroke="#111" stroke-width="1.3"/>
+            <path d="M57 21 L67 31 M67 21 L57 31" stroke="#9B2226" stroke-width="1.6"/>
+            <circle cx="90" cy="26" r="9" fill="none" stroke="#111" stroke-width="1.3"/>
+            <path d="M84 31 L96 21" stroke="#9B2226" stroke-width="1.6"/>
+            <circle cx="118" cy="26" r="9" fill="none" stroke="#111" stroke-width="1.3"/>
+            <path d="M118 17 A9 9 0 0 1 127 26 L118 26 Z" fill="#111"/>
+          </svg>
+        `;
+      }
+
+      function buildOMRBlock(objItems, isTeacher, omrGuideText) {
+        if (!objItems.length) return '';
+        const rules = (omrGuideText || '').split('\n').map(l => l.trim()).filter(Boolean);
+        const guideHtml = !isTeacher ? `
+          <div class="omr-guide-box">
+            <ul class="omr-guide-rules">${rules.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+            ${buildOMRLegendSVG()}
+          </div>
+        ` : '';
+        const rows = objItems.map(({ q, num }) => {
+          const hasE = q.altTipo === 'imagem'
+            ? Boolean(q.altImagens && q.altImagens[4])
+            : Boolean(q.alternatives && q.alternatives[4]);
+          const letters = ['A', 'B', 'C', 'D', ...(hasE ? ['E'] : [])];
+          const bubbles = letters.map(L => `<span class="omr-bubble ${isTeacher && q.correct === L ? 'filled' : ''}">${L}</span>`).join('');
+          return `<div class="omr-row"><span class="omr-qnum">${String(num).padStart(2, '0')}</span>${bubbles}</div>`;
+        }).join('');
+        return `
+          <div class="omr-wrapper">
+            ${guideHtml}
+            <div class="omr-zone">
+              <span class="omr-fiducial tl"></span>
+              <span class="omr-fiducial tr"></span>
+              <span class="omr-fiducial bl"></span>
+              <span class="omr-fiducial br"></span>
+              <div class="omr-ref">OMR · ${objItems.length} ${objItems.length === 1 ? 'questão' : 'questões'} · ${isTeacher ? 'GABARITO' : 'CARTÃO-RESPOSTA'}</div>
+              <div class="omr-grid">${rows}</div>
+            </div>
+          </div>
+        `;
+      }
+
+      function buildMiniStudentHeader(school, ex, sheetTitle) {
+        return `
+          <div class="extra-sheet-title">${esc(sheetTitle)}</div>
+          <div style="text-align:center; font-size:0.86em; margin-bottom:6px;">
+            <strong>${esc(school.name)}</strong> · ${esc(ex.title)} · ${esc(ex.subject)}
+          </div>
+          <div class="student-fields">
+            <div class="student-box"><span class="fl-label">Aluno(a)</span></div>
+            <div class="student-box"><span class="fl-label">Turma</span>${esc(ex.grade)}</div>
+            <div class="student-box"><span class="fl-label">Data</span>${esc(ex.date)}</div>
+          </div>
+        `;
+      }
+
+      function buildExamDocumentHTML() {
+        const ex = db.exam;
+        const school = db.schools.find(s => s.id === ex.schoolId) || db.schools[0] || { name: 'Escola', network: '' };
+        const tpl = db.templates.find(t => t.id === ex.templateId) || db.templates[0];
+        const isTeacher = ex.mode === 'teacher';
+        const selected = ex.selectedIds.map(id => db.questions.find(q => q.id === id)).filter(Boolean);
+
+        const objItems = [];
+        const dissertItems = [];
+        selected.forEach((q, idx) => {
+          const item = { q, num: idx + 1 };
+          if (q.type === 'objetiva') objItems.push(item);
+          else dissertItems.push(item);
+        });
+
+        const hdrClass = { latex: 'hdr-latex', compact: 'hdr-compact', grid: 'hdr-grid', minimal: 'hdr-minimal' }[tpl.headerStyle] || 'hdr-latex';
+        const qBarClass = { fill: 'bar-fill', line: 'bar-line', plain: '' }[tpl.qBarStyle] || '';
+
+        const leftLogo = tpl.showLogos && school.logoLeft ? `<img class="hdr-logo" src="${esc(school.logoLeft)}" alt="Logo Prefeitura">` : '';
+        const rightLogo = tpl.showLogos && school.logoRight ? `<img class="hdr-logo" src="${esc(school.logoRight)}" alt="Logo Escola">` : '';
+
+        const headerHtml = `
+          <div class="${hdrClass}">
+            <div class="hdr-top-row">
+              ${leftLogo}
+              <div class="hdr-center">
+                <div class="hdr-school">${esc(school.name)}</div>
+                ${school.network ? `<div class="hdr-subtitle">${esc(school.network)}</div>` : ''}
+                <div class="hdr-exam-title">${esc(ex.title)} ${isTeacher ? '— GABARITO' : ''}</div>
+                <div class="hdr-subtitle">${esc(ex.subject)} · ${esc(ex.teacher)}</div>
+              </div>
+              ${rightLogo}
+            </div>
+            <div class="student-fields">
+              <div class="student-box"><span class="fl-label">Aluno(a)</span></div>
+              <div class="student-box"><span class="fl-label">Turma</span>${esc(ex.grade)}</div>
+              <div class="student-box"><span class="fl-label">Data</span>${esc(ex.date)}</div>
+            </div>
+          </div>
+        `;
+
+        const guideHtml = tpl.showGuide ? `
+          <div class="guide-note-row">
+            <div class="guide-box"><strong>Orientações:</strong> ${esc(ex.guide)}</div>
+            <div class="note-box"><span>NOTA</span></div>
+          </div>
+        ` : '';
+
+        const omrStart = ex.omrPos === 'inicio' ? buildOMRBlock(objItems, isTeacher, ex.omrGuide) : '';
+        const omrEnd = ex.omrPos === 'fim' ? buildOMRBlock(objItems, isTeacher, ex.omrGuide) : '';
+
+        const questionsHtml = selected.map((q, idx) => {
+          const num = idx + 1;
+          let body = `<div class="q-statement">${esc(q.statement)}</div>`;
+
+          const illusHtml = renderVisualAsset(q.imagemDataUrl || q.imagemSvg, `Ilustração da questão ${num}`);
+          if (illusHtml) {
+            body += `<div class="q-illustration">${illusHtml}</div>`;
+          }
+          if (q.fonte) {
+            body += `<div class="q-source">Fonte: ${esc(q.fonte)}</div>`;
+          }
+
+          if (q.type === 'objetiva') {
+            const letters = ['A', 'B', 'C', 'D', 'E'];
+            if (q.altTipo === 'imagem') {
+              const cells = (q.altImagens || []).map((imgVal, i) => {
+                const rendered = renderVisualAsset(imgVal, `Alternativa ${letters[i]}`);
+                if (!rendered) return '';
+                const isCorr = isTeacher && q.correct === letters[i];
+                return `
+                  <div class="q-alt-img-cell ${isCorr ? 'is-correct' : ''}">
+                    <span class="q-alt-img-label">${letters[i]})</span>
+                    <div class="q-alt-img-content">${rendered}</div>
+                  </div>
+                `;
+              }).join('');
+              body += `<div class="q-alts-img-grid">${cells}</div>`;
+            } else {
+              const alts = (q.alternatives || []).map((txt, i) => {
+                if (!txt) return '';
+                const isCorr = isTeacher && q.correct === letters[i];
+                return `<li class="${isCorr ? 'is-correct' : ''}"><span><strong>${letters[i]})</strong></span><span>${esc(txt)}</span></li>`;
+              }).join('');
+              body += `<ul class="q-alts">${alts}</ul>`;
+            }
+            if (isTeacher && q.answer) {
+              body += `<div class="q-answer-key"><strong>Resolução:</strong> ${esc(q.answer)}</div>`;
+            }
+          } else {
+            if (q.subitems) {
+              const lines = String(q.subitems).split('\n').map(l => l.trim()).filter(Boolean);
+              body += `<div class="q-subitems ${q.subCols === 2 ? 'sub-cols-2' : ''}">` + lines.map(line => {
+                const [enun, gab] = line.split('||').map(s => s.trim());
+                return `<div>${esc(enun)}${isTeacher && gab ? ` <strong style="color:#1B4332;">→ ${esc(gab)}</strong>` : ''}</div>`;
+              }).join('') + '</div>';
+            }
+            if (isTeacher && q.answer) {
+              body += `<div class="q-answer-key"><strong>Gabarito:</strong> ${esc(q.answer)}</div>`;
+            } else if (!isTeacher && ex.dissertLoc === 'prova' && (q.spaceMm || 0) > 0) {
+              body += `<div class="answer-space ${ex.dissertStyle === 'pautado' ? 'ruled' : ''}" style="height:${q.spaceMm}mm;"></div>`;
+            }
+          }
+          return `
+            <div class="q-block">
+              <div class="q-header ${qBarClass}">
+                <span>Questão ${num}</span>
+                <span class="q-pts">(${esc(q.points)})</span>
+              </div>
+              ${body}
+            </div>
+          `;
+        }).join('');
+
+        const footerHtml = tpl.showFooter ? `
+          <div class="exam-footer">
+            <span>${esc(school.name)}</span>
+            <span>${esc(ex.subject)} · ${esc(ex.grade)}</span>
+          </div>
+        ` : '';
+
+        const omrSeparateSheet = (ex.omrPos === 'aparte' && objItems.length) ? `
+          <div class="extra-sheet-break">
+            ${buildMiniStudentHeader(school, ex, 'Cartão-Resposta — Questões Objetivas')}
+            ${buildOMRBlock(objItems, isTeacher, ex.omrGuide)}
+          </div>
+        ` : '';
+
+        const dissertSeparateSheet = (ex.dissertLoc === 'aparte' && dissertItems.length && !isTeacher) ? `
+          <div class="extra-sheet-break">
+            ${buildMiniStudentHeader(school, ex, 'Folha de Respostas — Questões Dissertativas')}
+            ${dissertItems.map(({ q, num }) => `
+              <div class="dissert-box">
+                <div style="font-weight:700; font-size:0.88em; margin-bottom:4px;">Questão ${num} (${esc(q.points)})</div>
+                <div class="answer-space ${ex.dissertStyle === 'pautado' ? 'ruled' : ''}" style="height:${Math.max(14, q.spaceMm || 14)}mm;"></div>
+              </div>
+            `).join('')}
+          </div>
+        ` : '';
+
+        const sheetClasses = [
+          'exam-sheet',
+          tpl.orientation === 'landscape' ? 'landscape' : '',
+          tpl.margin === 'compact' ? 'margin-compact' : '',
+          tpl.font === 'sans' ? 'font-sans' : 'font-serif',
+          'size-' + (tpl.fontSize || '10')
+        ].filter(Boolean).join(' ');
+
+        return `
+          <div class="${sheetClasses}">
+            ${headerHtml}
+            ${guideHtml}
+            ${omrStart}
+            <div class="questions-body ${tpl.columns === 2 ? 'cols-2' : ''}">
+              ${questionsHtml || '<p style="text-align:center;color:#666;">Nenhuma questão selecionada.</p>'}
+            </div>
+            ${omrEnd}
+            ${footerHtml}
+            ${omrSeparateSheet}
+            ${dissertSeparateSheet}
+          </div>
+        `;
+      }
+
+      function updateDynamicPageCSS() {
+        const tpl = db.templates.find(t => t.id === db.exam.templateId) || db.templates[0];
+        const marginMm = tpl.margin === 'compact' ? '8mm' : '12mm';
+        $('dynamic-page-style').textContent = `@page { size: A4 ${tpl.orientation}; margin: ${marginMm}; }`;
+      }
+
+      function scalePreview() {
+        const vp = $('preview-viewport');
+        const sizer = $('preview-sizer');
+        const sc = $('preview-scaler');
+        const sheet = sc ? sc.querySelector('.exam-sheet') : null;
+        if (!vp || !sizer || !sc || !sheet) return;
+        const availW = Math.max(200, vp.clientWidth - 24);
+        const naturalWidth = sheet.scrollWidth || sheet.offsetWidth || 794;
+        const naturalHeight = sheet.scrollHeight || sheet.offsetHeight || 1123;
+        const scale = Math.min(1, availW / naturalWidth);
+        sc.style.transform = `scale(${scale})`;
+        sc.style.transformOrigin = 'top left';
+        sc.style.position = 'absolute';
+        sc.style.top = '0';
+        sc.style.left = '0';
+        sc.style.width = `${naturalWidth}px`;
+        sizer.style.width = `${Math.round(naturalWidth * scale)}px`;
+        sizer.style.height = `${Math.round(naturalHeight * scale)}px`;
+      }
+
+      function renderExamPreview() {
+        updateDynamicPageCSS();
+        const html = buildExamDocumentHTML();
+        $('preview-scaler').innerHTML = html;
+        $('print-stage').innerHTML = html;
+        renderMath($('preview-scaler'));
+        renderMath($('print-stage'));
+        requestAnimationFrame(scalePreview);
+      }
+
+      /* ======================================================================
+         REGISTRO IMEDIATO DE TODOS OS EVENTOS
+         ====================================================================== */
+      function bindEvents() {
+        document.querySelectorAll('.dock-btn').forEach(btn => {
+          btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+        });
+
+        document.addEventListener('click', ev => {
+          const btn = ev.target.closest('[data-action]');
+          if (!btn) return;
+          const action = btn.dataset.action;
+          const id = btn.dataset.id;
+
+          if (action === 'close-modals') closeAllModals();
+          else if (action === 'print-exam') {
+            renderExamPreview();
+            setTimeout(() => window.print(), 120);
+          } else if (action === 'set-mode') {
+            db.exam.mode = btn.dataset.mode;
+            saveDB();
+            renderExamTab();
+          } else if (action === 'bal-preset') {
+            const p = BALANCER_PRESETS[btn.dataset.preset];
+            if (p) {
+              $('bal-d-facil').value = p.d.facil;
+              $('bal-d-medio').value = p.d.medio;
+              $('bal-d-dificil').value = p.d.dificil;
+              $('bal-d-desafio').value = p.d.desafio;
+              $('bal-b-n1').value = p.b.n1;
+              $('bal-b-n2').value = p.b.n2;
+              $('bal-b-n3').value = p.b.n3;
+              $('bal-b-n4').value = p.b.n4;
+              showToast('Perfil de equilíbrio aplicado.');
+            }
+          } else if (action === 'run-balancer') runBalancedBuilder();
+          else if (action === 'new-template') openTemplateModal(null);
+          else if (action === 'edit-template') openTemplateModal(id);
+          else if (action === 'dup-template') {
+            const orig = db.templates.find(t => t.id === id);
+            if (orig) {
+              db.templates.push(Object.assign({}, orig, { id: 'tpl-' + Date.now(), name: orig.name + ' (Cópia)' }));
+              saveDB(); renderTemplatesList(); showToast('Modelo duplicado.');
+            }
+          } else if (action === 'export-template') {
+            const t = db.templates.find(x => x.id === id);
+            if (t) downloadJSON(`modelo-${t.id}.json`, t);
+          } else if (action === 'import-template-trigger') $('import-template-file').click();
+          else if (action === 'delete-template') {
+            if (db.templates.length <= 1) { showToast('Mantenha pelo menos um modelo.'); return; }
+            askConfirm('Excluir modelo', 'Deseja remover este modelo de prova?', () => {
+              db.templates = db.templates.filter(t => t.id !== id);
+              if (db.exam.templateId === id) db.exam.templateId = db.templates[0].id;
+              saveDB(); renderTemplatesList(); showToast('Modelo excluído.');
+            });
+          } else if (action === 'new-question') openQuestionModal(null);
+          else if (action === 'edit-question') openQuestionModal(id);
+          else if (action === 'delete-question') {
+            askConfirm('Excluir questão', 'Remover esta questão permanentemente do banco?', () => {
+              db.questions = db.questions.filter(q => q.id !== id);
+              db.exam.selectedIds = db.exam.selectedIds.filter(x => x !== id);
+              saveDB(); renderQuestionsList(); showToast('Questão excluída.');
+            });
+          } else if (action === 'download-q-template') {
+            downloadJSON('modelo-questoes-ia.json', {
+              _instrucoes_para_ia: "Converta as questões para o array 'questoes'. Use 'tipo': 'dissertativa' ou 'objetiva', 'bimestre': '1º Bimestre'|'2º Bimestre'|'3º Bimestre'|'4º Bimestre', 'dificuldade': 'facil'|'medio'|'dificil'|'desafio', 'bloom': 'n1'|'n2'|'n3'|'n4'. Opcionalmente inclua 'imagemSvg' (SVG inline), 'fonte' (referência), 'altTipo': 'texto'|'imagem' e 'altImagens' (array de SVGs/DataURLs).",
+              questoes: [
+                {
+                  id: 'exemplo-dissert-1',
+                  tipo: 'dissertativa', materia: 'Matemática', ano: '9º Ano', bimestre: '1º Bimestre',
+                  tema: 'Equação do 2º grau', bncc: 'EF09MA09', dificuldade: 'medio', bloom: 'n2', pontos: '2 pontos',
+                  enunciado: 'Resolva a equação do 2º grau a seguir:',
+                  imagemSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 60"><rect x="6" y="6" width="168" height="48" rx="8" fill="#F4F9F6" stroke="#1B4332" stroke-width="2"/><text x="90" y="36" text-anchor="middle" font-size="14" fill="#1B4332">x² - 5x + 6 = 0</text></svg>',
+                  fonte: 'Elaboração própria, 2026.',
+                  subitens: 'a) Determine as raízes $x_1$ e $x_2$ || $x_1 = 2, x_2 = 3$', subitensColunas: 1, gabarito: '', espacoMm: 14
+                },
+                {
+                  id: 'exemplo-obj-img-1',
+                  tipo: 'objetiva', materia: 'Matemática', ano: '9º Ano', bimestre: '1º Bimestre',
+                  tema: 'Geometria Plana', bncc: 'EF09MA14', dificuldade: 'facil', bloom: 'n1', pontos: '1 ponto',
+                  enunciado: 'Qual das figuras a seguir representa um triângulo retângulo?',
+                  altTipo: 'imagem',
+                  altImagens: [
+                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 70"><polygon points="15,58 85,58 15,14" fill="#EBF3EE" stroke="#1B4332" stroke-width="2.5"/><rect x="15" y="48" width="10" height="10" fill="none" stroke="#1B4332" stroke-width="1.5"/></svg>',
+                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 70"><rect x="20" y="15" width="60" height="42" fill="#EBF3EE" stroke="#1B4332" stroke-width="2.5"/></svg>',
+                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 70"><circle cx="50" cy="35" r="22" fill="#EBF3EE" stroke="#1B4332" stroke-width="2.5"/></svg>',
+                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 70"><polygon points="50,12 85,58 15,58" fill="#EBF3EE" stroke="#1B4332" stroke-width="2.5"/></svg>'
+                  ],
+                  correta: 'A', gabarito: 'A alternativa A possui o ângulo reto de $90^\\circ$ indicado no vértice inferior esquerdo.'
+                }
+              ]
+            });
+            showToast('Modelo modelo-questoes-ia.json baixado.');
+          } else if (action === 'import-q-trigger') $('import-questions-file').click();
+          else if (action === 'pick-q-img') $('q-img-file').click();
+          else if (action === 'clear-q-img') {
+            $('q-img-dataurl').value = '';
+            $('q-img-svg').value = '';
+            updateQuestionImgPreview();
+          } else if (action === 'pick-alt-img') {
+            const el = $('q-alt-img-file-' + btn.dataset.idx);
+            if (el) el.click();
+          } else if (action === 'clear-alt-img') {
+            const idx = btn.dataset.idx;
+            const el = $('q-alt-img-val-' + idx);
+            if (el) { el.value = ''; updateAltImgPreview(idx); }
+          } else if (action === 'new-school') openSchoolModal(null);
+          else if (action === 'edit-school') openSchoolModal(id);
+          else if (action === 'delete-school') {
+            if (db.schools.length <= 1) { showToast('Mantenha pelo menos uma escola.'); return; }
+            askConfirm('Excluir escola', 'Deseja remover esta escola?', () => {
+              db.schools = db.schools.filter(s => s.id !== id);
+              if (db.exam.schoolId === id) db.exam.schoolId = db.schools[0].id;
+              saveDB(); renderSchoolsList(); showToast('Escola excluída.');
+            });
+          } else if (action === 'pick-logo') $('sc-file-' + btn.dataset.side).click();
+          else if (action === 'clear-logo') {
+            $('sc-logo-' + btn.dataset.side).value = '';
+            updateSchoolLogoPreviews();
+          } else if (action === 'export-db') {
+            downloadJSON(`backup-provas-${new Date().toISOString().slice(0, 10)}.json`, db);
+            showToast('Backup exportado.');
+          } else if (action === 'import-db-trigger') $('import-db-file').click();
+          else if (action === 'reset-db') {
+            askConfirm('Restaurar padrões', 'Isso substituirá escolas, modelos e questões pelos dados de exemplo. Continuar?', () => {
+              db = createDefaultDB();
+              saveDB(); renderExamTab(); updateBackupStatus(); showToast('Dados padrão restaurados.');
+            });
+          }
+        });
+
+        $('confirm-ok').addEventListener('click', () => {
+          const fn = pendingConfirm;
+          closeAllModals();
+          if (typeof fn === 'function') fn();
+        });
+
+        ['ex-school', 'ex-template', 'ex-title', 'ex-subject', 'ex-teacher', 'ex-grade', 'ex-date', 'ex-guide', 'ex-omr-pos', 'ex-omr-guide', 'ex-dissert-loc', 'ex-dissert-style'].forEach(fid => {
+          $(fid).addEventListener('input', () => {
+            db.exam.schoolId = $('ex-school').value;
+            db.exam.templateId = $('ex-template').value;
+            db.exam.title = $('ex-title').value;
+            db.exam.subject = $('ex-subject').value;
+            db.exam.teacher = $('ex-teacher').value;
+            db.exam.grade = $('ex-grade').value;
+            db.exam.date = $('ex-date').value;
+            db.exam.guide = $('ex-guide').value;
+            db.exam.omrPos = $('ex-omr-pos').value;
+            db.exam.omrGuide = $('ex-omr-guide').value;
+            db.exam.dissertLoc = $('ex-dissert-loc').value;
+            db.exam.dissertStyle = $('ex-dissert-style').value;
+            saveDB();
+            renderExamPreview();
+          });
+        });
+
+        $('exam-picker').addEventListener('change', ev => {
+          const cb = ev.target.closest('input[data-action="toggle-q"]');
+          if (!cb) return;
+          const id = cb.dataset.id;
+          if (cb.checked) {
+            if (!db.exam.selectedIds.includes(id)) db.exam.selectedIds.push(id);
+          } else {
+            db.exam.selectedIds = db.exam.selectedIds.filter(x => x !== id);
+          }
+          saveDB();
+          renderExamPicker();
+          renderExamPreview();
+        });
+
+        $('q-type').addEventListener('change', toggleQuestionTypeFields);
+        $('q-alt-type').addEventListener('change', toggleAltTypeFields);
+        $('q-img-svg').addEventListener('input', () => {
+          if ($('q-img-svg').value.trim()) $('q-img-dataurl').value = '';
+          updateQuestionImgPreview();
+        });
+        $('q-img-file').addEventListener('change', ev => {
+          const file = ev.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            $('q-img-dataurl').value = reader.result;
+            $('q-img-svg').value = '';
+            updateQuestionImgPreview();
+          };
+          reader.readAsDataURL(file);
+          ev.target.value = '';
+        });
+        $('q-alts-img-editors').addEventListener('input', ev => {
+          const ta = ev.target.closest('textarea[data-alt-val-idx]');
+          if (ta) updateAltImgPreview(ta.dataset.altValIdx);
+        });
+        $('q-alts-img-editors').addEventListener('change', ev => {
+          const inp = ev.target.closest('input[data-alt-file-idx]');
+          if (!inp || !inp.files[0]) return;
+          const idx = inp.dataset.altFileIdx;
+          const reader = new FileReader();
+          reader.onload = () => {
+            $('q-alt-img-val-' + idx).value = reader.result;
+            updateAltImgPreview(idx);
+          };
+          reader.readAsDataURL(inp.files[0]);
+          inp.value = '';
+        });
+
+        $('form-template').addEventListener('submit', ev => {
+          ev.preventDefault();
+          const id = $('tpl-id').value;
+          const rec = {
+            id: id || 'tpl-' + Date.now(),
+            name: $('tpl-name').value.trim(),
+            orientation: $('tpl-orientation').value,
+            columns: parseInt($('tpl-columns').value, 10) === 1 ? 1 : 2,
+            headerStyle: $('tpl-header').value,
+            qBarStyle: $('tpl-qbar').value,
+            font: $('tpl-font').value,
+            fontSize: $('tpl-size').value,
+            margin: $('tpl-margin').value,
+            showLogos: $('tpl-show-logos').checked,
+            showGuide: $('tpl-show-guide').checked,
+            showFooter: $('tpl-show-footer').checked
+          };
+          const idx = db.templates.findIndex(t => t.id === rec.id);
+          if (idx >= 0) db.templates[idx] = rec; else db.templates.push(rec);
+          saveDB(); closeAllModals(); renderTemplatesList(); showToast('Modelo salvo.');
+        });
+
+        $('form-question').addEventListener('submit', ev => {
+          ev.preventDefault();
+          const id = $('q-id').value;
+          const type = $('q-type').value;
+          const altTipo = type === 'objetiva' && $('q-alt-type').value === 'imagem' ? 'imagem' : 'texto';
+          const rec = {
+            id: id || 'q-' + Date.now(),
+            type, tipo: type,
+            materia: $('q-materia').value.trim() || 'Matemática',
+            ano: $('q-ano').value.trim() || '9º Ano',
+            bimestre: normalizeBimestre($('q-bimestre').value),
+            dificuldade: normalizeDifficulty($('q-difficulty').value),
+            bloom: normalizeBloom($('q-bloom').value),
+            bncc: $('q-bncc').value.trim().toUpperCase(),
+            topic: $('q-topic').value.trim(),
+            points: $('q-points').value.trim() || '1 ponto',
+            statement: $('q-statement').value.trim(),
+            imagemSvg: $('q-img-svg').value.trim(),
+            imagemDataUrl: $('q-img-dataurl').value.trim(),
+            fonte: $('q-fonte').value.trim(),
+            subitems: type === 'dissertativa' ? $('q-subitems').value.trim() : '',
+            subCols: parseInt($('q-subcols').value, 10) === 2 ? 2 : 1,
+            spaceMm: type === 'dissertativa' ? Math.max(0, Math.min(80, parseInt($('q-space').value, 10) || 10)) : 0,
+            altTipo,
+            alternatives: type === 'objetiva' && altTipo === 'texto' ? [0, 1, 2, 3, 4].map(i => $('q-alt-' + i).value.trim()) : [],
+            altImagens: type === 'objetiva' && altTipo === 'imagem' ? [0, 1, 2, 3, 4].map(i => $('q-alt-img-val-' + i).value.trim()) : ['', '', '', '', ''],
+            correct: type === 'objetiva' ? $('q-correct').value : '',
+            answer: type === 'objetiva' ? $('q-explanation').value.trim() : $('q-answer').value.trim()
+          };
+          const idx = db.questions.findIndex(q => q.id === rec.id);
+          if (idx >= 0) db.questions[idx] = rec; else db.questions.push(rec);
+          saveDB(); closeAllModals(); renderQuestionsList(); showToast('Questão salva.');
+        });
+
+        $('form-school').addEventListener('submit', ev => {
+          ev.preventDefault();
+          const id = $('sc-id').value;
+          const rec = {
+            id: id || 'esc-' + Date.now(),
+            name: $('sc-name').value.trim(),
+            network: $('sc-network').value.trim(),
+            logoLeft: $('sc-logo-left').value,
+            logoRight: $('sc-logo-right').value
+          };
+          const idx = db.schools.findIndex(s => s.id === rec.id);
+          if (idx >= 0) db.schools[idx] = rec; else db.schools.push(rec);
+          saveDB(); closeAllModals(); renderSchoolsList(); showToast('Escola salva.');
+        });
+
+        ['left', 'right'].forEach(side => {
+          $('sc-file-' + side).addEventListener('change', ev => {
+            const file = ev.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+              $('sc-logo-' + side).value = reader.result;
+              updateSchoolLogoPreviews();
+            };
+            reader.readAsDataURL(file);
+            ev.target.value = '';
+          });
+        });
+
+        $('search-questions').addEventListener('input', renderQuestionsList);
+        ['filter-q-materia', 'filter-q-ano', 'filter-q-bimestre', 'filter-q-tipo', 'filter-q-diff', 'filter-q-bloom'].forEach(fid => {
+          $(fid).addEventListener('change', renderQuestionsList);
+        });
+
+        $('import-template-file').addEventListener('change', ev => {
+          const file = ev.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            try {
+              const parsed = JSON.parse(reader.result);
+              if (!parsed || !parsed.name) throw new Error();
+              parsed.id = 'tpl-' + Date.now();
+              db.templates.push(parsed);
+              saveDB(); renderTemplatesList(); showToast('Modelo importado.');
+            } catch (e) { showToast('Arquivo de modelo inválido.'); }
+          };
+          reader.readAsText(file);
+          ev.target.value = '';
+        });
+
+        $('import-questions-file').addEventListener('change', ev => {
+          const file = ev.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            try {
+              const parsed = JSON.parse(reader.result);
+              const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.questoes) ? parsed.questoes : []);
+              let added = 0;
+              let updated = 0;
+              list.forEach((item, idx) => {
+                const statement = String(item.enunciado ?? item.statement ?? '').trim();
+                if (!statement) return;
+                const isObj = String(item.tipo ?? item.type ?? '').toLowerCase() === 'objetiva' ||
+                  Array.isArray(item.alternativas) || Array.isArray(item.altImagens);
+                const altTipo = isObj && (item.altTipo === 'imagem' || (Array.isArray(item.altImagens) && item.altImagens.some(Boolean)))
+                  ? 'imagem' : 'texto';
+                const alts = Array.isArray(item.alternativas) ? item.alternativas : (Array.isArray(item.alternatives) ? item.alternatives : []);
+                const altImgs = Array.isArray(item.altImagens) ? item.altImagens : [];
+                const rawSub = item.subitens ?? item.subitems ?? '';
+                const subStr = Array.isArray(rawSub) ? rawSub.join('\n') : String(rawSub);
+                const incomingId = String(item.id || '').trim();
+                const rec = {
+                  id: incomingId || `q-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+                  type: isObj ? 'objetiva' : 'dissertativa',
+                  tipo: isObj ? 'objetiva' : 'dissertativa',
+                  materia: String(item.materia ?? 'Matemática').trim(),
+                  ano: String(item.ano ?? '9º Ano').trim(),
+                  bimestre: normalizeBimestre(item.bimestre),
+                  dificuldade: normalizeDifficulty(item.dificuldade),
+                  bloom: normalizeBloom(item.bloom),
+                  bncc: String(item.bncc ?? '').trim().toUpperCase(),
+                  topic: String(item.tema ?? item.topic ?? 'Geral').trim(),
+                  points: String(item.pontos ?? item.points ?? '1 ponto').trim(),
+                  statement,
+                  imagemSvg: String(item.imagemSvg ?? '').trim(),
+                  imagemDataUrl: String(item.imagemDataUrl ?? '').trim(),
+                  fonte: String(item.fonte ?? '').trim(),
+                  altTipo,
+                  alternatives: isObj && altTipo === 'texto' ? [0, 1, 2, 3, 4].map(i => String(alts[i] ?? '').trim()) : [],
+                  altImagens: isObj && altTipo === 'imagem' ? [0, 1, 2, 3, 4].map(i => String(altImgs[i] ?? '').trim()) : ['', '', '', '', ''],
+                  correct: isObj ? String(item.correta ?? item.correct ?? 'A').toUpperCase() : '',
+                  subitems: !isObj ? subStr.trim() : '',
+                  subCols: parseInt(item.subitensColunas ?? item.subCols, 10) === 2 ? 2 : 1,
+                  spaceMm: !isObj ? (parseInt(item.espacoMm ?? item.spaceMm, 10) || 12) : 0,
+                  answer: String(item.resolucao ?? item.gabarito ?? item.answer ?? '').trim()
+                };
+                const existingIdx = incomingId ? db.questions.findIndex(q => q.id === incomingId) : -1;
+                if (existingIdx >= 0) {
+                  db.questions[existingIdx] = rec;
+                  updated++;
+                } else {
+                  db.questions.push(rec);
+                  added++;
+                }
+              });
+              saveDB();
+              renderQuestionsList();
+              showToast(`Importação concluída: ${added} adicionadas${updated ? `, ${updated} atualizadas` : ''}.`);
+            } catch (e) { showToast('JSON de questões inválido.'); }
+          };
+          reader.readAsText(file);
+          ev.target.value = '';
+        });
+
+        $('import-db-file').addEventListener('change', ev => {
+          const file = ev.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            try {
+              const parsed = JSON.parse(reader.result);
+              askConfirm('Importar backup', 'Isso substituirá todos os dados atuais. Continuar?', () => {
+                db = normalizeDBData(parsed);
+                saveDB(); renderExamTab(); updateBackupStatus(); showToast('Backup importado com sucesso.');
+              });
+            } catch (e) { showToast('Arquivo de backup inválido.'); }
+          };
+          reader.readAsText(file);
+          ev.target.value = '';
+        });
+
+        window.addEventListener('resize', scalePreview);
+      }
+
+      function boot() {
+        bindEvents();
+        renderExamTab();
+        updateBackupStatus();
+        initStorage();
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', boot);
+      } else {
+        boot();
+      }
+    })();
+  </script>
+</body>
+</html>
