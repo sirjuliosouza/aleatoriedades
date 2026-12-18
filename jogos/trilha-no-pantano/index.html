@@ -2062,6 +2062,9 @@
               <button id="btn-copy-room-link" class="btn-ghost" type="button" style="justify-content:center;">Copiar Link</button>
               <button id="btn-whatsapp-share" class="btn-ghost" type="button" style="justify-content:center;">WhatsApp</button>
             </div>
+            <div id="online-host-tip" style="font-size:0.71rem;font-weight:700;color:#1b4d3e;text-align:center;line-height:1.35;background:rgba(24,132,124,0.1);border:1px solid rgba(24,132,124,0.22);border-radius:8px;padding:6px 8px;">
+              Dica: após enviar o link no WhatsApp, volte para esta aba para manter a sala ativa!
+            </div>
             <div id="lobby-players-list" class="lobby-players-list" aria-live="polite"></div>
             <div id="online-lobby-status" class="online-hint">Aguardando jogadores entrarem na sala...</div>
             <button id="btn-start-online-game" class="btn-primary" type="button" style="width:100%;display:none;" disabled>
@@ -3421,15 +3424,34 @@
         let hostConn = null;          // Guest -> Host PeerJS DataConnection
         let guestConns = new Map();   // Host: slotIdx -> DataConnection
         let bc = null;
-        let peerScriptLoaded = false;
+        let peerLoadPromise = null;
         let msgSeq = 0;
         let seenMids = new Set();
         let heartbeatTimer = null;
         let reconnectTimer = null;
+        let hostSignalTimer = null;
+        let helloRetryTimer = null;
+        let netOpId = 0;
         let lastPongAt = 0;
         let activeOnMessage = null;
         let activeOnLobbyChange = null;
         let activeOnIncomingCall = null;
+        let activeHostStatusCb = null;
+        let hostReopening = false;
+
+        const PEER_OPTS = {
+          debug: 0,
+          pingInterval: 5000,
+          config: {
+            iceServers: [
+              { urls: 'stun:stun.l.google.com:19302' },
+              { urls: 'stun:stun1.l.google.com:19302' },
+              { urls: 'stun:stun2.l.google.com:19302' },
+              { urls: 'stun:stun.cloudflare.com:3478' },
+              { urls: 'stun:stun.services.mozilla.com' }
+            ]
+          }
+        };
 
         function setToken(tok) {
           if (!tok) return;
@@ -3443,24 +3465,45 @@
 
         function loadPeerJs() {
           if (window.Peer) return Promise.resolve(true);
-          if (peerScriptLoaded) return Promise.resolve(Boolean(window.Peer));
-          return new Promise(resolve => {
+          if (peerLoadPromise) return peerLoadPromise;
+          peerLoadPromise = new Promise(resolve => {
             const urls = [
               'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js',
-              'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'
+              'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',
+              'https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js'
             ];
             let idx = 0;
             function tryNext() {
-              if (idx >= urls.length) { peerScriptLoaded = true; resolve(false); return; }
+              if (window.Peer) { resolve(true); return; }
+              if (idx >= urls.length) { peerLoadPromise = null; resolve(false); return; }
               const s = document.createElement('script');
+              let done = false;
+              const failTimer = setTimeout(() => {
+                if (done) return;
+                done = true;
+                try { s.remove(); } catch (_) {}
+                tryNext();
+              }, 6000);
               s.src = urls[idx++];
               s.async = true;
-              s.onload = () => { peerScriptLoaded = true; resolve(Boolean(window.Peer)); };
-              s.onerror = () => tryNext();
+              s.onload = () => {
+                if (done) return;
+                done = true;
+                clearTimeout(failTimer);
+                if (window.Peer) resolve(true);
+                else tryNext();
+              };
+              s.onerror = () => {
+                if (done) return;
+                done = true;
+                clearTimeout(failTimer);
+                tryNext();
+              };
               document.head.appendChild(s);
             }
             tryNext();
           });
+          return peerLoadPromise;
         }
 
         function setPill(text, cls = '') {
@@ -3498,13 +3541,20 @@
           return false;
         }
 
+        function stopHelloRetry() {
+          if (helloRetryTimer) { clearInterval(helloRetryTimer); helloRetryTimer = null; }
+        }
+
         function stopHeartbeat() {
           if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
           if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+          if (hostSignalTimer) { clearInterval(hostSignalTimer); hostSignalTimer = null; }
+          stopHelloRetry();
         }
 
         function startHeartbeat() {
-          stopHeartbeat();
+          if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+          if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
           lastPongAt = Date.now();
           heartbeatTimer = setInterval(() => {
             if (!state.online.active || !state.online.connected) return;
@@ -3586,6 +3636,8 @@
         }
 
         function cleanup(preserveStorage = false) {
+          netOpId++;
+          hostReopening = false;
           stopHeartbeat();
           if (typeof VoiceChat !== 'undefined') VoiceChat.leave(true);
           try { if (hostConn) hostConn.close(); } catch (_) {}
@@ -3594,6 +3646,7 @@
           try { if (peer) peer.destroy(); } catch (_) {}
           try { if (bc) bc.close(); } catch (_) {}
           hostConn = null; peer = null; bc = null; myPeerId = '';
+          activeHostStatusCb = null;
           seenMids.clear();
           state.online.active = false;
           state.online.connected = false;
@@ -3720,11 +3773,13 @@
 
           // Guest side handlers
           if (data.type === 'ROOM_REJECTED') {
+            stopHelloRetry();
             showToast(`⚠️ ${data.reason || 'Não foi possível entrar na sala.'}`);
             if (activeOnLobbyChange) activeOnLobbyChange(null, data.reason);
             return;
           }
           if (data.type === 'LOBBY_STATE' && Array.isArray(data.players)) {
+            stopHelloRetry();
             state.online.lobbyPlayers = data.players;
             const me = data.players.find(p => p.token === myToken);
             if (me) state.online.localPlayerIdx = me.slotIdx;
@@ -3736,12 +3791,15 @@
             return;
           }
           if (data.type === 'STATE_SNAPSHOT' && typeof data.yourSlotIdx === 'number') {
+            stopHelloRetry();
             state.online.localPlayerIdx = data.yourSlotIdx;
           }
           if (activeOnMessage) activeOnMessage(data);
         }
 
         function attachHostConn(c) {
+          if (!c || c._trilhaAttached) return;
+          c._trilhaAttached = true;
           c.on('data', data => handleIncoming(data, c));
           const onDrop = () => {
             let droppedSlot = -1;
@@ -3773,9 +3831,13 @@
         }
 
         function attachGuestConn(c) {
+          if (!c || c._trilhaAttached) return;
+          c._trilhaAttached = true;
           c.on('data', data => handleIncoming(data, c));
           const onDrop = () => {
-            if (hostConn === c) hostConn = null;
+            if (hostConn !== c) return;
+            hostConn = null;
+            stopHelloRetry();
             state.online.connected = false;
             setPill(`🔴 Reconectar · ${state.online.roomCode}`, 'offline');
             showToast('⚠️ Conexão com o Anfitrião caiu. Tentando reconectar...');
@@ -3785,16 +3847,134 @@
           c.on('error', onDrop);
         }
 
+        function sendHelloWithRetry(payload, opId) {
+          stopHelloRetry();
+          sendRaw(payload);
+          let sent = 1;
+          helloRetryTimer = setInterval(() => {
+            if (opId !== netOpId || !state.online.active || state.online.connected || sent >= 4) {
+              stopHelloRetry();
+              return;
+            }
+            sent++;
+            sendRaw(payload);
+          }, 1500);
+        }
+
+        function bindHostPeerEvents(p, code, opId) {
+          p.on('connection', c => {
+            if (opId !== netOpId) return;
+            attachHostConn(c);
+          });
+          p.on('call', call => {
+            if (opId !== netOpId) return;
+            if (activeOnIncomingCall) activeOnIncomingCall(call);
+          });
+          p.on('disconnected', () => {
+            if (opId !== netOpId || !state.online.active || state.online.role !== 'host' || peer !== p) return;
+            if (activeHostStatusCb && !state.online.gameInitialized) {
+              activeHostStatusCb(`Reconectando sala ${code} ao servidor...`);
+            }
+            setTimeout(() => {
+              if (opId !== netOpId || !state.online.active || state.online.role !== 'host' || peer !== p) return;
+              if (p.disconnected && !p.destroyed) {
+                try { p.reconnect(); } catch (_) {}
+              }
+            }, 650);
+          });
+        }
+
+        function startHostSignalKeepalive(opId) {
+          if (hostSignalTimer) { clearInterval(hostSignalTimer); hostSignalTimer = null; }
+          hostSignalTimer = setInterval(() => {
+            if (opId !== netOpId || !state.online.active || state.online.role !== 'host') {
+              clearInterval(hostSignalTimer);
+              hostSignalTimer = null;
+              return;
+            }
+            if (!document.hidden) ensureHostSignaling();
+          }, 6000);
+        }
+
+        function ensureHostSignaling() {
+          if (!state.online.active || state.online.role !== 'host' || !state.online.roomCode) return;
+          if (!window.Peer) return;
+          const code = state.online.roomCode;
+          const opId = netOpId;
+
+          if (peer && !peer.destroyed) {
+            if (peer.disconnected) {
+              if (activeHostStatusCb && !state.online.gameInitialized) {
+                activeHostStatusCb(`Restaurando sala ${code} no servidor...`);
+              }
+              try {
+                peer.reconnect();
+              } catch (_) {
+                reopenHostPeer(code, opId);
+              }
+            }
+            return;
+          }
+          reopenHostPeer(code, opId);
+        }
+
+        function reopenHostPeer(code, opId) {
+          if (hostReopening || opId !== netOpId || !state.online.active || state.online.role !== 'host' || !window.Peer) return;
+          hostReopening = true;
+          let tries = 0;
+          function attemptReopen() {
+            if (opId !== netOpId || !state.online.active || state.online.role !== 'host') {
+              hostReopening = false;
+              return;
+            }
+            try { if (peer && !peer.destroyed) peer.destroy(); } catch (_) {}
+            const p = new window.Peer(PREFIX + code, PEER_OPTS);
+            peer = p;
+            bindHostPeerEvents(p, code, opId);
+            p.on('open', id => {
+              if (opId !== netOpId || peer !== p) return;
+              hostReopening = false;
+              myPeerId = id;
+              if (state.online.lobbyPlayers[0]) state.online.lobbyPlayers[0].peerId = id;
+              if (activeHostStatusCb && !state.online.gameInitialized) {
+                activeHostStatusCb(`🟢 Sala ${code} ativa! Até 4 jogadores podem entrar com este código.`);
+              }
+            });
+            p.on('error', err => {
+              if (opId !== netOpId || peer !== p) return;
+              if (err && err.type === 'unavailable-id' && tries < 6) {
+                tries++;
+                setTimeout(attemptReopen, 2000);
+                return;
+              }
+              hostReopening = false;
+            });
+          }
+          attemptReopen();
+        }
+
         function scheduleAutoReconnect() {
           if (reconnectTimer || !state.online.active || !state.online.roomCode) return;
+          if (state.online.role === 'host') {
+            ensureHostSignaling();
+            return;
+          }
+          const opId = netOpId;
           let tries = 0;
           const attempt = () => {
-            if (!state.online.active || state.online.connected || tries >= 8) { reconnectTimer = null; return; }
+            if (opId !== netOpId || !state.online.active || state.online.connected || tries >= 8) {
+              reconnectTimer = null;
+              return;
+            }
             tries++;
             if (state.online.role === 'guest' && peer && !peer.destroyed) {
+              if (peer.disconnected) {
+                try { peer.reconnect(); } catch (_) {}
+              }
               try {
-                const c = peer.connect(PREFIX + state.online.roomCode, { reliable: true });
+                const c = peer.connect(PREFIX + state.online.roomCode, { reliable: true, serialization: 'json' });
                 c.on('open', () => {
+                  if (opId !== netOpId || !state.online.active) { try { c.close(); } catch (_) {} return; }
                   hostConn = c;
                   state.online.connected = true;
                   setPill(`🟢 Online · ${state.online.roomCode}`);
@@ -3814,15 +3994,16 @@
             }
             reconnectTimer = setTimeout(attempt, 2800);
           };
-          reconnectTimer = setTimeout(attempt, 2200);
+          reconnectTimer = setTimeout(attempt, 1800);
         }
 
         function setIncomingCallHandler(fn) { activeOnIncomingCall = fn; }
 
-        async function createRoom(hostName, onLobbyChange, onMessage, onStatus, fixedCode = null, isReconnect = false, savedLobby = null) {
+        async function createRoom(hostName, onLobbyChange, onMessage, onStatus, fixedCode = null, isReconnect = false, savedLobby = null, onCodeChange = null) {
           const prevInitialized = isReconnect && state.online.gameInitialized;
           cleanup(true);
-          const code = (fixedCode || genCode()).trim().toUpperCase();
+          const opId = netOpId;
+          let code = (fixedCode || genCode()).trim().toUpperCase();
           state.online.active = true;
           state.online.role = 'host';
           state.online.localPlayerIdx = 0;
@@ -3831,6 +4012,7 @@
           state.online.gameInitialized = prevInitialized;
           activeOnMessage = onMessage;
           activeOnLobbyChange = onLobbyChange;
+          activeHostStatusCb = onStatus;
 
           if (isReconnect && Array.isArray(savedLobby) && savedLobby.length > 0) {
             state.online.lobbyPlayers = savedLobby.map((p, idx) => ({
@@ -3844,54 +4026,115 @@
             state.online.lobbyPlayers = [{ slotIdx: 0, name: hostName, token: myToken, peerId: PREFIX + code, connected: true }];
           }
 
-          setPill(isReconnect ? `🟡 Reconectando ${code}` : `🟡 Sala ${code}`, 'waiting');
-          updateOnlineCommVisibility();
-          if (activeOnLobbyChange) activeOnLobbyChange(state.online.lobbyPlayers);
-
-          if (typeof BroadcastChannel !== 'undefined') {
-            bc = new BroadcastChannel(PREFIX + code);
-            bc.onmessage = e => handleIncoming(e.data, null);
-            if (isReconnect) {
-              sendRaw({
-                type: 'STATE_SNAPSHOT', stateSeq: state.stateSeq,
-                snapshot: state.online.gameInitialized ? buildStateSnapshot() : null
-              });
+          function openBroadcastForCode(cCode) {
+            try { if (bc) bc.close(); } catch (_) {}
+            bc = null;
+            if (typeof BroadcastChannel !== 'undefined') {
+              bc = new BroadcastChannel(PREFIX + cCode);
+              bc.onmessage = e => handleIncoming(e.data, null);
+              if (isReconnect) {
+                sendRaw({
+                  type: 'STATE_SNAPSHOT', stateSeq: state.stateSeq,
+                  snapshot: state.online.gameInitialized ? buildStateSnapshot() : null
+                });
+              }
             }
           }
 
-          onStatus(isReconnect ? `Reabrindo sala ${code}...` : 'Conectando ao servidor de salas online...');
+          setPill(isReconnect ? `🟡 Reconectando ${code}` : `🟡 Abrindo ${code}`, 'waiting');
+          updateOnlineCommVisibility();
+          if (activeOnLobbyChange) activeOnLobbyChange(state.online.lobbyPlayers);
+          openBroadcastForCode(code);
+
+          onStatus(isReconnect ? `Reabrindo sala ${code}...` : 'Registrando sala no servidor online...');
           const ok = await loadPeerJs();
+          if (opId !== netOpId) return null;
           if (!ok || !window.Peer) {
-            onStatus(`Sala ${code} aberta (modo local entre abas — abra no GitHub Pages para 2–4 dispositivos separados).`);
+            setPill(`🟡 Local · ${code}`, 'waiting');
+            onStatus(`Sem acesso ao servidor online (PeerJS). A sala ${code} funciona entre abas deste navegador; verifique sua internet para convidar outros aparelhos.`);
             return code;
           }
 
           return new Promise(resolve => {
             let retries = 0;
+            let settled = false;
+            let openTimeout = null;
+            const finish = val => {
+              if (openTimeout) { clearTimeout(openTimeout); openTimeout = null; }
+              if (!settled) { settled = true; resolve(val); }
+            };
+
             function openPeer() {
+              if (opId !== netOpId) { finish(null); return; }
+              if (openTimeout) { clearTimeout(openTimeout); openTimeout = null; }
               try { if (peer) peer.destroy(); } catch (_) {}
-              peer = new window.Peer(PREFIX + code, { debug: 0 });
-              peer.on('open', id => {
+              const p = new window.Peer(PREFIX + code, PEER_OPTS);
+              peer = p;
+              bindHostPeerEvents(p, code, opId);
+
+              openTimeout = setTimeout(() => {
+                if (opId !== netOpId || settled || peer !== p) return;
+                if (retries < 3) {
+                  retries++;
+                  onStatus(`Servidor demorando para responder, tentando novamente (${retries}/3)...`);
+                  openPeer();
+                } else {
+                  setPill(`🟡 Sala ${code}`, 'waiting');
+                  onStatus(`Aviso: servidor de salas lento. A sala ${code} seguirá tentando reconectar automaticamente.`);
+                  startHostSignalKeepalive(opId);
+                  finish(code);
+                }
+              }, 9000);
+
+              p.on('open', id => {
+                if (opId !== netOpId || peer !== p) return;
                 myPeerId = id;
                 if (state.online.lobbyPlayers[0]) state.online.lobbyPlayers[0].peerId = id;
+                setPill(
+                  state.online.connected ? `🟢 Online · ${code}` : `🟡 Sala ${code}`,
+                  state.online.connected ? '' : 'waiting'
+                );
+                if (onCodeChange) onCodeChange(code);
+                startHostSignalKeepalive(opId);
                 onStatus(isReconnect
                   ? `🟢 Sala ${code} reaberta! Aguardando jogadores reconectarem...`
-                  : `Sala ${code} pronta! Até 4 jogadores podem entrar com este código.`);
-                resolve(code);
+                  : `🟢 Sala ${code} pronta! Até 4 jogadores podem entrar com este código.`);
+                finish(code);
               });
-              peer.on('connection', c => {
-                c.on('open', () => attachHostConn(c));
-              });
-              peer.on('call', call => { if (activeOnIncomingCall) activeOnIncomingCall(call); });
-              peer.on('error', err => {
-                if (err && err.type === 'unavailable-id' && isReconnect && retries < 6) {
+
+              p.on('error', err => {
+                if (opId !== netOpId || peer !== p) return;
+                if (err && err.type === 'unavailable-id') {
+                  if (!isReconnect && retries < 5) {
+                    // Rare 4-char collision on a fresh room: pick a brand new code!
+                    retries++;
+                    code = genCode();
+                    state.online.roomCode = code;
+                    if (state.online.lobbyPlayers[0]) state.online.lobbyPlayers[0].peerId = PREFIX + code;
+                    openBroadcastForCode(code);
+                    if (onCodeChange) onCodeChange(code);
+                    onStatus(`Gerando novo código disponível (${code})...`);
+                    setTimeout(openPeer, 300);
+                    return;
+                  }
+                  if (isReconnect && retries < 6) {
+                    retries++;
+                    onStatus(`Liberando sala ${code} (${retries}/6)...`);
+                    setTimeout(openPeer, 1800);
+                    return;
+                  }
+                }
+                if ((err && (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error')) && retries < 3 && !settled) {
                   retries++;
-                  onStatus(`Liberando sala ${code} (${retries}/6)...`);
-                  setTimeout(openPeer, 1800);
+                  onStatus(`Reconectando ao servidor de salas (${retries}/3)...`);
+                  setTimeout(openPeer, 1500);
                   return;
                 }
-                onStatus(`Aviso de rede (${err.type || 'P2P'}). Sala ${code} segue ativa entre abas ou tente novamente.`);
-                resolve(code);
+                if (!settled) {
+                  onStatus(`Aviso de rede (${err && err.type ? err.type : 'P2P'}). A sala ${code} continuará tentando reconectar.`);
+                  startHostSignalKeepalive(opId);
+                  finish(code);
+                }
               });
             }
             openPeer();
@@ -3899,11 +4142,12 @@
         }
 
         async function joinRoom(rawCode, guestName, onLobbyChange, onMessage, onStatus, isReconnect = false, preferredSlotIdx = null) {
-          const code = String(rawCode || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+          const code = String(rawCode || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
           if (code.length < 4) { onStatus('Digite um código de sala válido (4 caracteres).'); return false; }
 
           const prevInitialized = isReconnect && state.online.gameInitialized;
           cleanup(true);
+          const opId = netOpId;
           state.online.active = true;
           state.online.role = 'guest';
           state.online.localPlayerIdx = typeof preferredSlotIdx === 'number' ? preferredSlotIdx : 1;
@@ -3915,79 +4159,180 @@
           setPill(`🟡 Entrando ${code}`, 'waiting');
           updateOnlineCommVisibility();
 
-          const helloPayload = isReconnect
-            ? { type: 'RECONNECT_HELLO', name: guestName, token: myToken, peerId: '', preferredSlotIdx: state.online.localPlayerIdx, stateSeq: state.stateSeq, snapshot: state.online.gameInitialized ? buildStateSnapshot() : null }
-            : { type: 'HELLO_GUEST', name: guestName, token: myToken, peerId: '' };
+          const buildHello = peerIdStr => (isReconnect
+            ? { type: 'RECONNECT_HELLO', name: guestName, token: myToken, peerId: peerIdStr || '', preferredSlotIdx: state.online.localPlayerIdx, stateSeq: state.stateSeq, snapshot: state.online.gameInitialized ? buildStateSnapshot() : null }
+            : { type: 'HELLO_GUEST', name: guestName, token: myToken, peerId: peerIdStr || '' });
 
           if (typeof BroadcastChannel !== 'undefined') {
             bc = new BroadcastChannel(PREFIX + code);
             bc.onmessage = e => handleIncoming(e.data, null);
-            sendRaw(helloPayload);
+            sendRaw(buildHello(''));
           }
 
           onStatus(isReconnect ? `Reconectando à sala ${code}...` : `Conectando à sala ${code}...`);
           const ok = await loadPeerJs();
+          if (opId !== netOpId) return false;
           if (!ok || !window.Peer) {
-            onStatus(`Aguardando anfitrião na sala ${code} (modo local entre abas).`);
-            return true;
+            if (state.online.connected) return true;
+            onStatus(`Não foi possível carregar o servidor online (PeerJS). Verifique sua conexão com a internet.`);
+            return false;
           }
 
           return new Promise(resolve => {
             let settled = false;
-            const finish = val => { if (!settled) { settled = true; resolve(val); } };
-            peer = new window.Peer(undefined, { debug: 0 });
-            peer.on('call', call => { if (activeOnIncomingCall) activeOnIncomingCall(call); });
-            peer.on('open', id => {
-              myPeerId = id;
-              let attempts = 0;
-              function tryConnect() {
-                if (!state.online.active || state.online.roomCode !== code) { finish(false); return; }
-                const c = peer.connect(PREFIX + code, { reliable: true });
-                let opened = false;
-                const timeout = setTimeout(() => {
-                  if (opened || state.online.connected) return;
-                  try { c.close(); } catch (_) {}
-                  if (isReconnect && attempts < 5) {
-                    attempts++;
-                    onStatus(`Aguardando anfitrião na sala ${code} (tentativa ${attempts}/5)...`);
-                    setTimeout(tryConnect, 2200);
-                  } else if (!state.online.connected) {
-                    onStatus(`Sala ${code} não encontrada. Confira o código com o anfitrião.`);
-                    finish(false);
-                  }
-                }, 4500);
+            let activeAttemptTimer = null;
+            let retryDelayTimer = null;
+            let activeConn = null;
+            let attempts = 0;
+            const MAX_ATTEMPTS = 6;
+            let sawPeerUnavailable = false;
+            let sawIceTimeout = false;
+            let serverErrType = '';
 
-                c.on('open', () => {
-                  opened = true;
-                  clearTimeout(timeout);
-                  hostConn = c;
-                  attachGuestConn(c);
-                  sendRaw({ ...helloPayload, peerId: id });
-                  finish(true);
-                });
-                c.on('error', () => {
-                  clearTimeout(timeout);
-                  if (!state.online.connected) {
-                    onStatus(`Não foi possível alcançar a sala ${code}. Verifique o código.`);
-                    finish(false);
-                  }
-                });
-              }
-              tryConnect();
+            const clearTimers = () => {
+              if (activeAttemptTimer) { clearTimeout(activeAttemptTimer); activeAttemptTimer = null; }
+              if (retryDelayTimer) { clearTimeout(retryDelayTimer); retryDelayTimer = null; }
+            };
+            const finish = val => {
+              clearTimers();
+              if (!settled) { settled = true; resolve(val); }
+            };
+
+            const p = new window.Peer(undefined, PEER_OPTS);
+            peer = p;
+
+            const peerOpenGuard = setTimeout(() => {
+              if (opId !== netOpId || settled || myPeerId) return;
+              if (state.online.connected) { finish(true); return; }
+              onStatus(`Não foi possível conectar ao servidor de salas. Verifique sua internet e tente novamente.`);
+              finish(false);
+            }, 10000);
+
+            p.on('call', call => {
+              if (opId !== netOpId) return;
+              if (activeOnIncomingCall) activeOnIncomingCall(call);
             });
-            peer.on('error', err => {
-              if (!state.online.connected) {
-                onStatus(`Sala ${code} não encontrada (${err.type || 'P2P'}). Confira o código.`);
+
+            p.on('disconnected', () => {
+              if (opId !== netOpId || !state.online.active || peer !== p) return;
+              setTimeout(() => {
+                if (opId !== netOpId || !state.online.active || peer !== p) return;
+                if (p.disconnected && !p.destroyed) {
+                  try { p.reconnect(); } catch (_) {}
+                }
+              }, 800);
+            });
+
+            function scheduleNextTry(reasonKind) {
+              if (opId !== netOpId || settled) return;
+              if (state.online.connected) { finish(true); return; }
+              clearTimers();
+              try { if (activeConn) activeConn.close(); } catch (_) {}
+              activeConn = null;
+
+              if (attempts < MAX_ATTEMPTS) {
+                attempts++;
+                const hint = reasonKind === 'peer-unavailable'
+                  ? `Procurando sala ${code} (tentativa ${attempts}/${MAX_ATTEMPTS})... Peça ao anfitrião para manter a aba aberta.`
+                  : `Conectando à sala ${code} (tentativa ${attempts}/${MAX_ATTEMPTS})...`;
+                onStatus(hint);
+                retryDelayTimer = setTimeout(() => tryConnect(), 2400);
+              } else {
+                if (sawPeerUnavailable && !sawIceTimeout) {
+                  onStatus(`Sala ${code} não encontrada. Confirme o código e peça ao anfitrião para voltar à aba do jogo.`);
+                } else if (sawIceTimeout) {
+                  onStatus(`A sala ${code} existe, mas a rede/firewall bloqueou a conexão direta (P2P). Tente trocar entre Wi-Fi e 4G.`);
+                } else if (serverErrType) {
+                  onStatus(`Erro no servidor de salas (${serverErrType}). Verifique sua internet e tente novamente.`);
+                } else {
+                  onStatus(`Não foi possível entrar na sala ${code}. Confira o código com o anfitrião.`);
+                }
                 finish(false);
               }
+            }
+
+            function tryConnect() {
+              if (opId !== netOpId || settled || !state.online.active || state.online.roomCode !== code) {
+                finish(false);
+                return;
+              }
+              if (state.online.connected) { finish(true); return; }
+              if (p.destroyed) { finish(false); return; }
+              if (p.disconnected) {
+                try { p.reconnect(); } catch (_) {}
+              }
+
+              let opened = false;
+              let c;
+              try {
+                c = p.connect(PREFIX + code, { reliable: true, serialization: 'json' });
+              } catch (_) {
+                scheduleNextTry('connect-throw');
+                return;
+              }
+              activeConn = c;
+
+              activeAttemptTimer = setTimeout(() => {
+                if (opened || settled || opId !== netOpId) return;
+                if (state.online.connected) { finish(true); return; }
+                // If no peer-unavailable arrived during 8s, signaling found the peer but ICE/NAT stalled
+                if (!sawPeerUnavailable) sawIceTimeout = true;
+                scheduleNextTry('timeout');
+              }, 8000);
+
+              c.on('open', () => {
+                if (opId !== netOpId || settled) { try { c.close(); } catch (_) {} return; }
+                opened = true;
+                clearTimers();
+                hostConn = c;
+                attachGuestConn(c);
+                sendHelloWithRetry(buildHello(myPeerId), opId);
+                finish(true);
+              });
+
+              c.on('error', () => {
+                if (opened || settled || opId !== netOpId) return;
+                scheduleNextTry('conn-error');
+              });
+            }
+
+            p.on('open', id => {
+              clearTimeout(peerOpenGuard);
+              if (opId !== netOpId || settled) return;
+              myPeerId = id;
+              if (state.online.connected) {
+                sendRaw({ type: 'PEER_ID_UPDATE', peerId: id });
+                finish(true);
+                return;
+              }
+              attempts = 1;
+              tryConnect();
+            });
+
+            p.on('error', err => {
+              if (opId !== netOpId || settled) return;
+              if (state.online.connected) return;
+              const et = err && err.type ? err.type : '';
+              if (et === 'peer-unavailable') {
+                sawPeerUnavailable = true;
+                scheduleNextTry('peer-unavailable');
+                return;
+              }
+              serverErrType = et || 'P2P';
+              if (et === 'network' || et === 'server-error' || et === 'socket-error' || et === 'socket-closed') {
+                scheduleNextTry('server');
+                return;
+              }
+              onStatus(`Erro ao conectar na sala ${code} (${serverErrType}). Tente novamente.`);
+              finish(false);
             });
           });
         }
 
         return {
           createRoom, joinRoom, send, cleanup, setPill, saveSession, loadSession, clearSession,
-          scheduleAutoReconnect, setToken, getMyToken, getMyPeerId, getPeer, setIncomingCallHandler,
-          updateOnlineCommVisibility
+          scheduleAutoReconnect, ensureHostSignaling, setToken, getMyToken, getMyPeerId, getPeer,
+          setIncomingCallHandler, updateOnlineCommVisibility
         };
       })();
 
@@ -6264,6 +6609,18 @@
         });
 
         // Online 2-4P Room Creation, Host Start & Join
+        const copyLinkBtn = document.getElementById('btn-copy-room-link');
+        const whatsappBtn = document.getElementById('btn-whatsapp-share');
+        const hostTipEl = document.getElementById('online-host-tip');
+        const roomCodeDisplayEl = document.getElementById('created-room-code');
+
+        function setShareButtonsReady(ready) {
+          copyLinkBtn.disabled = !ready;
+          whatsappBtn.disabled = !ready;
+          copyLinkBtn.textContent = ready ? 'Copiar Link' : 'Abrindo sala...';
+          whatsappBtn.textContent = ready ? 'WhatsApp' : 'Aguarde...';
+        }
+
         document.getElementById('btn-create-room').addEventListener('click', async () => {
           setInlineOnlineError('');
           const hostName = (document.getElementById('online-player-name').value || 'Anfitrião').trim();
@@ -6271,15 +6628,25 @@
           waitView.style.display = 'flex';
           waitHeading.textContent = 'Compartilhe o código ou link (2 a 4 jogadores):';
           shareRow.style.display = 'grid';
+          if (hostTipEl) hostTipEl.style.display = 'block';
           startOnlineBtn.style.display = 'inline-flex';
           startOnlineBtn.disabled = true;
+          roomCodeDisplayEl.textContent = '....';
+          setShareButtonsReady(false);
+
           const code = await OnlineNet.createRoom(
             hostName,
             renderOnlineLobbyRoster,
             enqueueRemoteMessage,
-            msg => { statusEl.textContent = msg; }
+            msg => { statusEl.textContent = msg; },
+            null,
+            false,
+            null,
+            updatedCode => { if (updatedCode) roomCodeDisplayEl.textContent = updatedCode; }
           );
-          document.getElementById('created-room-code').textContent = code;
+          if (!code || !state.online.active) return;
+          roomCodeDisplayEl.textContent = code;
+          setShareButtonsReady(true);
         });
 
         startOnlineBtn.addEventListener('click', () => {
@@ -6296,33 +6663,48 @@
 
         document.getElementById('btn-cancel-room').addEventListener('click', () => {
           OnlineNet.cleanup(false);
+          setShareButtonsReady(true);
           waitView.style.display = 'none';
           idleView.style.display = 'flex';
           refreshReconnectBanner();
         });
 
         function getShareUrl() {
-          const base = window.location.href.split('?')[0];
-          return `${base}?sala=${state.online.roomCode}`;
+          const code = (state.online.roomCode || '').trim().toUpperCase();
+          try {
+            const u = new URL(window.location.href);
+            u.hash = '';
+            u.search = code ? `?sala=${encodeURIComponent(code)}` : '';
+            return u.toString();
+          } catch (_) {
+            const base = window.location.href.split('#')[0].split('?')[0];
+            return code ? `${base}?sala=${encodeURIComponent(code)}` : base;
+          }
         }
 
-        document.getElementById('btn-copy-room-link').addEventListener('click', () => {
+        copyLinkBtn.addEventListener('click', () => {
+          if (!state.online.roomCode) return;
           const url = getShareUrl();
           if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(url).then(() => showToast('Link da sala copiado!')).catch(() => showToast(`Código: ${state.online.roomCode}`));
+            navigator.clipboard.writeText(url)
+              .then(() => showToast('Link copiado! Após enviar, mantenha esta aba aberta.'))
+              .catch(() => showToast(`Código da sala: ${state.online.roomCode}`));
           } else {
             showToast(`Código da sala: ${state.online.roomCode}`);
           }
         });
 
-        document.getElementById('btn-whatsapp-share').addEventListener('click', () => {
-          const text = encodeURIComponent(`Venha jogar Trilha no Pântano (até 4 jogadores online)! Código da sala: ${state.online.roomCode} — Link: ${getShareUrl()}`);
-          window.open(`https://wa.me/?text=${text}`, '_blank', 'noopener,noreferrer');
+        whatsappBtn.addEventListener('click', () => {
+          if (!state.online.roomCode) return;
+          const url = getShareUrl();
+          const msg = `Venha jogar Trilha no Pântano (até 4 jogadores online)! Código da sala: ${state.online.roomCode} — Link: ${url}`;
+          showToast('Envie o link e volte para esta aba para manter a sala ativa!');
+          window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
         });
 
-        document.getElementById('btn-join-room').addEventListener('click', async () => {
+        async function triggerJoinRoom() {
           const raw = document.getElementById('join-room-code').value;
-          const code = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+          const code = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
           if (code.length < 4) {
             setInlineOnlineError('Digite um código de sala válido com 4 letras/números.');
             document.getElementById('join-room-code').focus();
@@ -6334,9 +6716,10 @@
           waitView.style.display = 'flex';
           waitHeading.textContent = 'Conectando à sala do Anfitrião:';
           shareRow.style.display = 'none';
+          if (hostTipEl) hostTipEl.style.display = 'none';
           startOnlineBtn.style.display = 'none';
           lobbyListEl.innerHTML = '';
-          document.getElementById('created-room-code').textContent = code;
+          roomCodeDisplayEl.textContent = code;
 
           let lastErr = '';
           const ok = await OnlineNet.joinRoom(
@@ -6346,10 +6729,20 @@
             msg => { lastErr = msg; statusEl.textContent = msg; }
           );
           if (!ok && !state.online.connected) {
-            waitView.style.display = 'none';
-            idleView.style.display = 'flex';
-            setInlineOnlineError(lastErr || `Não foi possível entrar na sala ${code}.`);
+            // Only restore idle view if user didn't already cancel/switch rooms
+            const stillSameAttempt = state.online.active && state.online.role === 'guest' && state.online.roomCode === code;
+            if (stillSameAttempt) {
+              OnlineNet.cleanup(true);
+              waitView.style.display = 'none';
+              idleView.style.display = 'flex';
+              setInlineOnlineError(lastErr || `Não foi possível entrar na sala ${code}.`);
+            }
           }
+        }
+
+        document.getElementById('btn-join-room').addEventListener('click', triggerJoinRoom);
+        document.getElementById('join-room-code').addEventListener('keydown', e => {
+          if (e.key === 'Enter') { e.preventDefault(); triggerJoinRoom(); }
         });
 
         // Voice Chat & Quick Reactions Chat Listeners
@@ -6482,12 +6875,28 @@
         });
 
         window.addEventListener('resize', () => repositionLandedDice());
-        document.addEventListener('visibilitychange', () => {
-          if (!document.hidden && state.gameStartedOnce) {
+
+        function handleReturnToForeground() {
+          if (state.gameStartedOnce) {
             layoutAllPawnsImmediate();
             repositionLandedDice();
-            if (state.online.active && !state.online.connected) OnlineNet.scheduleAutoReconnect();
           }
+          if (state.online.active) {
+            if (state.online.role === 'host') {
+              OnlineNet.ensureHostSignaling();
+            } else if (!state.online.connected) {
+              OnlineNet.scheduleAutoReconnect();
+            }
+          }
+        }
+
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden) handleReturnToForeground();
+        });
+        window.addEventListener('online', handleReturnToForeground);
+        window.addEventListener('pageshow', handleReturnToForeground);
+        window.addEventListener('focus', () => {
+          if (state.online.active && state.online.role === 'host') OnlineNet.ensureHostSignaling();
         });
 
         // Keyboard Shortcuts: F (Fullscreen), M (Mute Voice in Online), Space/Enter (respecting focused buttons)
@@ -6515,13 +6924,15 @@
           const params = new URLSearchParams(window.location.search);
           const roomParam = params.get('sala');
           if (roomParam) {
-            const code = roomParam.trim().toUpperCase();
-            selectSetupTab('online');
-            document.getElementById('join-room-code').value = code;
-            document.getElementById('online-player-name').value = 'Explorador';
-            const saved = OnlineNet.loadSession();
-            if (saved && saved.roomCode === code && saved.snapshot && saved.snapshot.phase !== 'gameover') {
-              document.getElementById('reconnect-title').textContent = `Você já estava na Sala ${code}!`;
+            const code = roomParam.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+            if (code.length >= 4) {
+              selectSetupTab('online');
+              document.getElementById('join-room-code').value = code;
+              document.getElementById('online-player-name').value = 'Explorador';
+              const saved = OnlineNet.loadSession();
+              if (saved && saved.roomCode === code && saved.snapshot && saved.snapshot.phase !== 'gameover') {
+                document.getElementById('reconnect-title').textContent = `Você já estava na Sala ${code}!`;
+              }
             }
           }
         } catch (_) {}
