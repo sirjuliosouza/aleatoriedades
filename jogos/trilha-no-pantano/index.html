@@ -3247,10 +3247,19 @@
 
           let done = false;
           let safetyTimer = null;
+          const abortDice = () => {
+            if (done) return;
+            done = true;
+            if (safetyTimer) { clearTimeout(safetyTimer); safetyTimer = null; }
+            untrack();
+            resolve();
+          };
+          const untrack = trackPendingResolver(abortDice);
           function finalizeDice() {
             if (done) return;
             done = true;
             if (safetyTimer) { clearTimeout(safetyTimer); safetyTimer = null; }
+            untrack();
             if (Math.hypot(d2.x - d1.x, d2.y - d1.y) < minSep * 0.9) {
               d1.x = Math.max(minX, midX - minSep * 0.52);
               d2.x = Math.min(maxX, midX + minSep * 0.52);
@@ -3281,7 +3290,12 @@
             return;
           }
 
-          safetyTimer = setTimeout(() => { if (!done && myGen === state.matchGeneration) finalizeDice(); }, 1450);
+          safetyTimer = setTimeout(() => {
+            if (!done) {
+              if (myGen === state.matchGeneration) finalizeDice();
+              else abortDice();
+            }
+          }, 1450);
           state.activeTimers.push(safetyTimer);
 
           const GRAVITY = -2300, DURATION = 1120, SETTLE_START = 0.62;
@@ -3289,7 +3303,7 @@
           let prevTime = startTime, settleCaptured = false;
 
           function step(now) {
-            if (done || myGen !== state.matchGeneration) { resolve(); return; }
+            if (done || myGen !== state.matchGeneration) { abortDice(); return; }
             if (shouldSkipAnim()) { finalizeDice(); return; }
 
             const elapsed = now - startTime;
@@ -3763,6 +3777,28 @@
             if (data.type === 'PEER_ID_UPDATE') {
               const entry = state.online.lobbyPlayers.find(p => p.token === data._senderToken);
               if (entry && data.peerId) { entry.peerId = data.peerId; hostBroadcastLobby(); }
+              return;
+            }
+            if (data.type === 'REQUEST_SYNC') {
+              if (state.online.gameInitialized) {
+                const entry = state.online.lobbyPlayers.find(p => p.token === data._senderToken);
+                const snapPayload = {
+                  type: 'STATE_SNAPSHOT',
+                  stateSeq: state.stateSeq,
+                  snapshot: buildStateSnapshot(),
+                  targetToken: data._senderToken,
+                  yourSlotIdx: entry ? entry.slotIdx : data._fromIdx,
+                  silent: true,
+                  _mid: `sync-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                  _senderToken: myToken
+                };
+                if (sourceConn) sendToConn(sourceConn, snapPayload);
+                else if (bc) bc.postMessage(snapPayload);
+              }
+              return;
+            }
+            if (data.type === 'GUEST_TURN_COMMIT') {
+              if (activeOnMessage) activeOnMessage(data);
               return;
             }
             // Star Relay: forward this guest's game/chat/voice event to ALL other guests!
@@ -4680,9 +4716,11 @@
         pendingCard: null,
         activeTimers: [],
         activeRafs: [],
+        pendingResolvers: [],
         matchGeneration: 0,
         cardAnimToken: 0,
         stateSeq: 0,
+        localBusy: 0,
         remoteQueue: [],
         drainingQueue: false,
         gameStartedOnce: false,
@@ -4698,6 +4736,25 @@
         if (!p || p.eliminated) return false;
         if (state.online.active) return state.currentTurn === state.online.localPlayerIdx;
         return !p.isBot;
+      }
+
+      function beginLocalAction() {
+        state.localBusy += 1;
+      }
+
+      function endLocalAction() {
+        state.localBusy = Math.max(0, state.localBusy - 1);
+        if (state.localBusy === 0 && state.remoteQueue.length > 0 && !state.drainingQueue) {
+          drainRemoteQueue();
+        }
+      }
+
+      function trackPendingResolver(fn) {
+        state.pendingResolvers.push(fn);
+        return () => {
+          const i = state.pendingResolvers.indexOf(fn);
+          if (i >= 0) state.pendingResolvers.splice(i, 1);
+        };
       }
 
       function trackRaf(cb) {
@@ -4719,11 +4776,28 @@
         state.activeTimers = [];
         state.activeRafs.forEach(id => cancelAnimationFrame(id));
         state.activeRafs = [];
+        const resolvers = state.pendingResolvers.splice(0);
+        resolvers.forEach(fn => { try { fn(); } catch (_) {} });
       }
 
       function wait(ms) {
         if (shouldSkipAnim()) return Promise.resolve();
-        return new Promise(resolve => { const id = setTimeout(resolve, ms); state.activeTimers.push(id); });
+        return new Promise(resolve => {
+          let done = false;
+          const finish = () => {
+            if (done) return;
+            done = true;
+            untrack();
+            resolve();
+          };
+          const untrack = trackPendingResolver(finish);
+          const id = setTimeout(() => {
+            const i = state.activeTimers.indexOf(id);
+            if (i >= 0) state.activeTimers.splice(i, 1);
+            finish();
+          }, ms);
+          state.activeTimers.push(id);
+        });
       }
 
       function buildStateSnapshot() {
@@ -4747,7 +4821,41 @@
         OnlineNet.saveSession(buildStateSnapshot());
       }
 
-      function applyStateSnapshot(snap, seq = 0) {
+      function broadcastHostTurnSync() {
+        if (!state.online.active || !state.online.gameInitialized || state.online.role !== 'host') return;
+        OnlineNet.send({
+          type: 'TURN_SYNC',
+          stateSeq: state.stateSeq,
+          snapshot: buildStateSnapshot()
+        });
+      }
+
+      function sendGuestTurnCommit(fromTurn) {
+        if (!state.online.active || !state.online.gameInitialized || state.online.role !== 'guest') return;
+        OnlineNet.send({
+          type: 'GUEST_TURN_COMMIT',
+          fromTurn,
+          stateSeq: state.stateSeq,
+          snapshot: buildStateSnapshot()
+        });
+      }
+
+      function isStateSyncedWithSnapshot(snap) {
+        if (!snap || !Array.isArray(snap.players) || snap.players.length !== state.players.length) return false;
+        const expectedPhase = snap.phase === 'gameover' ? 'gameover' : 'ready';
+        if (state.currentTurn !== snap.currentTurn || state.round !== snap.round || state.phase !== expectedPhase) return false;
+        for (let i = 0; i < snap.players.length; i++) {
+          const a = state.players[i], b = snap.players[i];
+          if (a.pos !== b.pos || a.eliminated !== b.eliminated || a.skipTurns !== b.skipTurns ||
+              a.heldCardId !== b.heldCardId || a.shield !== b.shield || a.amuletUsed !== b.amuletUsed ||
+              a.queuedExtraTurn !== b.queuedExtraTurn || a.won !== b.won || a.hearts !== b.hearts) {
+            return false;
+          }
+        }
+        return true;
+      }
+
+      function applyStateSnapshot(snap, seq = 0, silent = false) {
         if (!snap || !Array.isArray(snap.players) || snap.players.length === 0) return;
         state.matchGeneration += 1;
         state.cardAnimToken += 1;
@@ -4790,7 +4898,9 @@
         updateNumberLineMarkers();
         VoiceChat.renderVoiceUI();
         persistOnlineSnapshot();
-        showToast(`🔄 Partida sincronizada! Rodada ${state.round} — Vez de ${state.players[state.currentTurn]?.name}.`);
+        if (!silent) {
+          showToast(`🔄 Partida sincronizada! Rodada ${state.round} — Vez de ${state.players[state.currentTurn]?.name}.`);
+        }
       }
 
       function shuffle(arr) {
@@ -4970,10 +5080,19 @@
 
           let done = false;
           let safetyTimer = null;
+          const abortHop = () => {
+            if (done) return;
+            done = true;
+            if (safetyTimer) { clearTimeout(safetyTimer); safetyTimer = null; }
+            untrack();
+            resolve();
+          };
+          const untrack = trackPendingResolver(abortHop);
           function snapToEnd() {
             if (done) return;
             done = true;
             if (safetyTimer) { clearTimeout(safetyTimer); safetyTimer = null; }
+            untrack();
             node.x = toX; node.y = toY;
             node.g.setAttribute('transform', `translate(${toX.toFixed(1)},${toY.toFixed(1)})`);
             node.bodyWrap.setAttribute('transform', 'translate(0,0) scale(1,1)');
@@ -4983,7 +5102,12 @@
           }
 
           if (shouldSkipAnim()) { snapToEnd(); return; }
-          safetyTimer = setTimeout(() => { if (!done && myGen === state.matchGeneration) snapToEnd(); }, duration + 320);
+          safetyTimer = setTimeout(() => {
+            if (!done) {
+              if (myGen === state.matchGeneration) snapToEnd();
+              else abortHop();
+            }
+          }, duration + 320);
           state.activeTimers.push(safetyTimer);
 
           const startX = node.x, startY = node.y;
@@ -4991,7 +5115,7 @@
           const startTime = performance.now();
 
           function frame(now) {
-            if (done || myGen !== state.matchGeneration) { resolve(); return; }
+            if (done || myGen !== state.matchGeneration) { abortHop(); return; }
             if (shouldSkipAnim()) { snapToEnd(); return; }
             const t = Math.min(1, (now - startTime) / duration);
             const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
@@ -5259,47 +5383,55 @@
          TURN FLOW: ROLL -> (AMULET REROLL) -> (CHALLENGE) -> MOVE -> CARD
       ============================================================ */
       async function handleRollAction(remotePayload = null) {
-        if (state.phase !== 'ready') return;
+        if (state.phase !== 'ready') return false;
         const player = state.players[state.currentTurn];
-        if (!player || player.eliminated) return;
-        if (!remotePayload && !isLocalTurn() && !player.isBot) return;
+        if (!player || player.eliminated) return false;
+        if (!remotePayload && (!isLocalTurn() && !player.isBot)) return false;
+        if (!remotePayload && state.localBusy > 0) return false;
 
-        const spec = getCurrentDiceSpec();
-        let faceIdx1, faceIdx2;
-        if (remotePayload) {
-          faceIdx1 = remotePayload.faceIdx1;
-          faceIdx2 = remotePayload.faceIdx2;
-        } else {
-          faceIdx1 = Math.floor(Math.random() * spec.d1.length);
-          faceIdx2 = Math.floor(Math.random() * spec.d2.length);
-          if (state.online.active) OnlineNet.send({ type: 'ROLL', faceIdx1, faceIdx2 });
-        }
+        const trackLocal = !remotePayload;
+        if (trackLocal) beginLocalAction();
+        try {
+          const spec = getCurrentDiceSpec();
+          let faceIdx1, faceIdx2;
+          if (remotePayload) {
+            faceIdx1 = remotePayload.faceIdx1;
+            faceIdx2 = remotePayload.faceIdx2;
+          } else {
+            faceIdx1 = Math.floor(Math.random() * spec.d1.length);
+            faceIdx2 = Math.floor(Math.random() * spec.d2.length);
+            if (state.online.active) OnlineNet.send({ type: 'ROLL', faceIdx1, faceIdx2, turn: state.currentTurn, round: state.round });
+          }
 
-        const d1 = spec.d1[faceIdx1];
-        const d2 = spec.d2[faceIdx2];
-        state.pendingRoll = { faceIdx1, faceIdx2, d1, d2, sum: d1 + d2 };
+          const d1 = spec.d1[faceIdx1];
+          const d2 = spec.d2[faceIdx2];
+          state.pendingRoll = { faceIdx1, faceIdx2, d1, d2, sum: d1 + d2 };
 
-        state.phase = 'rolling';
-        updateActiveBanner();
-        document.getElementById('calc-box').innerHTML = `<div class="calc-placeholder">Dados ${spec.label} rolando na jangada...</div>`;
-
-        await simulate3DDiceDropInRaft(faceIdx1, faceIdx2, d1, d2, spec.sides);
-        if (state.phase !== 'rolling') return;
-
-        // Tactical Amulet 1x Reroll Opportunity (for local human who still has their amulet!)
-        if (state.tacticalMode && !player.amuletUsed && !player.isBot && !remotePayload && isLocalTurn()) {
-          openAmuletChoice(d1, d2);
-          return;
-        }
-        // In Online mode, wait if it's remote player's turn and they still have amulet (they'll send CONFIRM_ROLL or REROLL!)
-        if (state.online.active && state.tacticalMode && !player.amuletUsed && remotePayload) {
-          state.phase = 'reroll_choice';
+          state.phase = 'rolling';
           updateActiveBanner();
-          document.getElementById('calc-box').innerHTML = `<div class="calc-placeholder">${escapeHtml(player.name)} decidindo se usa o Amuleto...</div>`;
-          return;
-        }
+          document.getElementById('calc-box').innerHTML = `<div class="calc-placeholder">Dados ${spec.label} rolando na jangada...</div>`;
 
-        await proceedAfterRollConfirmed(remotePayload !== null);
+          await simulate3DDiceDropInRaft(faceIdx1, faceIdx2, d1, d2, spec.sides);
+          if (state.phase !== 'rolling') return true;
+
+          // Tactical Amulet 1x Reroll Opportunity (for local human who still has their amulet!)
+          if (state.tacticalMode && !player.amuletUsed && !player.isBot && !remotePayload && isLocalTurn()) {
+            openAmuletChoice(d1, d2);
+            return true;
+          }
+          // In Online mode, wait if it's remote player's turn and they still have amulet (they'll send CONFIRM_ROLL or REROLL!)
+          if (state.online.active && state.tacticalMode && !player.amuletUsed && remotePayload) {
+            state.phase = 'reroll_choice';
+            updateActiveBanner();
+            document.getElementById('calc-box').innerHTML = `<div class="calc-placeholder">${escapeHtml(player.name)} decidindo se usa o Amuleto...</div>`;
+            return true;
+          }
+
+          await proceedAfterRollConfirmed(remotePayload !== null);
+          return true;
+        } finally {
+          if (trackLocal) endLocalAction();
+        }
       }
 
       function openAmuletChoice(d1, d2) {
@@ -5324,48 +5456,65 @@
       }
 
       async function executeAmuletReroll(whichDie, remoteNewIdx = null) {
-        if (state.phase !== 'reroll_choice' || !state.pendingRoll) return;
-        const player = state.players[state.currentTurn];
-        const spec = getCurrentDiceSpec();
-        document.getElementById('reroll-box').classList.remove('active');
-        player.amuletUsed = true;
+        if (state.phase !== 'reroll_choice' || !state.pendingRoll) return false;
+        const trackLocal = remoteNewIdx === null;
+        if (trackLocal && state.localBusy > 0) return false;
+        if (trackLocal) beginLocalAction();
+        try {
+          const player = state.players[state.currentTurn];
+          const spec = getCurrentDiceSpec();
+          document.getElementById('reroll-box').classList.remove('active');
+          player.amuletUsed = true;
 
-        let newIdx;
-        if (remoteNewIdx !== null) {
-          newIdx = remoteNewIdx;
-        } else {
-          newIdx = Math.floor(Math.random() * spec.d1.length);
-          if (state.online.active) OnlineNet.send({ type: 'REROLL', whichDie, newIdx });
+          let newIdx;
+          if (remoteNewIdx !== null) {
+            newIdx = remoteNewIdx;
+          } else {
+            newIdx = Math.floor(Math.random() * spec.d1.length);
+            if (state.online.active) OnlineNet.send({ type: 'REROLL', whichDie, newIdx, turn: state.currentTurn, round: state.round });
+          }
+
+          if (whichDie === 1) {
+            state.pendingRoll.faceIdx1 = newIdx;
+            state.pendingRoll.d1 = spec.d1[newIdx];
+          } else {
+            state.pendingRoll.faceIdx2 = newIdx;
+            state.pendingRoll.d2 = spec.d2[newIdx];
+          }
+          state.pendingRoll.sum = state.pendingRoll.d1 + state.pendingRoll.d2;
+
+          state.phase = 'rolling';
+          updateActiveBanner();
+          showToast(`✨ ${player.name} usou o Amuleto no Dado ${whichDie}!`);
+          addLog(`✨ <strong>${escapeHtml(player.name)}</strong> usou o Amuleto para rerrolar o Dado ${whichDie}!`, '#d97706');
+
+          await simulate3DDiceDropInRaft(state.pendingRoll.faceIdx1, state.pendingRoll.faceIdx2, state.pendingRoll.d1, state.pendingRoll.d2, spec.sides);
+          if (state.phase !== 'rolling') return true;
+          await proceedAfterRollConfirmed(remoteNewIdx !== null);
+          return true;
+        } finally {
+          if (trackLocal) endLocalAction();
         }
-
-        if (whichDie === 1) {
-          state.pendingRoll.faceIdx1 = newIdx;
-          state.pendingRoll.d1 = spec.d1[newIdx];
-        } else {
-          state.pendingRoll.faceIdx2 = newIdx;
-          state.pendingRoll.d2 = spec.d2[newIdx];
-        }
-        state.pendingRoll.sum = state.pendingRoll.d1 + state.pendingRoll.d2;
-
-        state.phase = 'rolling';
-        updateActiveBanner();
-        showToast(`✨ ${player.name} usou o Amuleto no Dado ${whichDie}!`);
-        addLog(`✨ <strong>${escapeHtml(player.name)}</strong> usou o Amuleto para rerrolar o Dado ${whichDie}!`, '#d97706');
-
-        await simulate3DDiceDropInRaft(state.pendingRoll.faceIdx1, state.pendingRoll.faceIdx2, state.pendingRoll.d1, state.pendingRoll.d2, spec.sides);
-        if (state.phase !== 'rolling') return;
-        await proceedAfterRollConfirmed(remoteNewIdx !== null);
       }
 
       async function confirmRollWithoutReroll(isRemote = false) {
-        if (state.phase !== 'reroll_choice') return;
-        document.getElementById('reroll-box').classList.remove('active');
-        if (!isRemote && state.online.active) OnlineNet.send({ type: 'CONFIRM_ROLL' });
-        await proceedAfterRollConfirmed(isRemote);
+        if (state.phase !== 'reroll_choice') return false;
+        const trackLocal = !isRemote;
+        if (trackLocal && state.localBusy > 0) return false;
+        if (trackLocal) beginLocalAction();
+        try {
+          document.getElementById('reroll-box').classList.remove('active');
+          if (!isRemote && state.online.active) OnlineNet.send({ type: 'CONFIRM_ROLL', turn: state.currentTurn, round: state.round });
+          await proceedAfterRollConfirmed(isRemote);
+          return true;
+        } finally {
+          if (trackLocal) endLocalAction();
+        }
       }
 
       async function proceedAfterRollConfirmed(isRemote = false) {
         if (!state.pendingRoll) return;
+        const myGen = state.matchGeneration;
         const player = state.players[state.currentTurn];
         const { d1, d2, sum } = state.pendingRoll;
 
@@ -5387,7 +5536,7 @@
         // Classic mode or Bot
         showCalculationBox(d1, d2, sum, player.pos, Math.max(MIN_POS, Math.min(MAX_POS, player.pos + sum)));
         await wait(420);
-        if (state.phase === 'gameover' || state.phase === 'setup') return;
+        if (myGen !== state.matchGeneration || state.phase === 'gameover' || state.phase === 'setup') return;
         await resolveRollMovement(d1, d2, sum, 0, isRemote);
       }
 
@@ -5422,51 +5571,60 @@
           btn.className = 'challenge-opt';
           btn.textContent = formatSignedMath(val);
           btn.addEventListener('click', async () => {
-            if (state.phase !== 'challenge') return;
+            if (state.phase !== 'challenge' || state.localBusy > 0) return;
             if (val === sum) {
-              btn.classList.add('correct');
-              box.querySelectorAll('button').forEach(b => { b.disabled = true; });
-              Sound.cardGood();
+              beginLocalAction();
+              try {
+                const myGen = state.matchGeneration;
+                btn.classList.add('correct');
+                box.querySelectorAll('button').forEach(b => { b.disabled = true; });
+                Sound.cardGood();
 
-              player.totalChallenges += 1;
-              let bonusDelta = 0;
-              if (!hadMistake) {
-                player.correctFirst += 1;
-                player.streak += 1;
-                // Combo of 3 consecutive first-try hits: +1 bonus & Crocodile Shield!
-                if (player.streak > 0 && player.streak % 3 === 0) {
-                  bonusDelta += 1;
-                  player.shield = true;
-                  Sound.shield();
-                  showToast(`🔥 Combo 3×! +1 casa bônus e Escudo 🛡️ para ${player.name}!`);
-                  addLog(`🔥 <strong>${escapeHtml(player.name)}</strong> fez 3 acertos seguidos: <strong>+1 casa</strong> e <strong>Escudo 🛡️</strong>!`, '#15803d');
+                player.totalChallenges += 1;
+                let bonusDelta = 0;
+                if (!hadMistake) {
+                  player.correctFirst += 1;
+                  player.streak += 1;
+                  // Combo of 3 consecutive first-try hits: +1 bonus & Crocodile Shield!
+                  if (player.streak > 0 && player.streak % 3 === 0) {
+                    bonusDelta += 1;
+                    player.shield = true;
+                    Sound.shield();
+                    showToast(`🔥 Combo 3×! +1 casa bônus e Escudo 🛡️ para ${player.name}!`);
+                    addLog(`🔥 <strong>${escapeHtml(player.name)}</strong> fez 3 acertos seguidos: <strong>+1 casa</strong> e <strong>Escudo 🛡️</strong>!`, '#15803d');
+                  }
+                  // Catch-up: Rescue Vine if deep in negative zone (<= -18)
+                  if (player.pos <= -18) {
+                    bonusDelta += 1;
+                    showToast(`🌿 Cipó de Resgate! +1 casa extra por acertar na zona crítica!`);
+                    addLog(`🌿 <strong>${escapeHtml(player.name)}</strong> ativou o <strong>Cipó de Resgate (+1)</strong>!`, '#16a34a');
+                  }
+                } else {
+                  player.streak = 0;
                 }
-                // Catch-up: Rescue Vine if deep in negative zone (<= -18)
-                if (player.pos <= -18) {
-                  bonusDelta += 1;
-                  showToast(`🌿 Cipó de Resgate! +1 casa extra por acertar na zona crítica!`);
-                  addLog(`🌿 <strong>${escapeHtml(player.name)}</strong> ativou o <strong>Cipó de Resgate (+1)</strong>!`, '#16a34a');
+
+                if (state.online.active) {
+                  OnlineNet.send({
+                    type: 'CHALLENGE_DONE',
+                    turn: state.currentTurn,
+                    round: state.round,
+                    correctFirst: !hadMistake,
+                    errorsAdded: mistakeCount,
+                    streak: player.streak,
+                    bonusDelta,
+                    shield: player.shield,
+                    hearts: player.hearts
+                  });
                 }
-              } else {
-                player.streak = 0;
-              }
 
-              if (state.online.active) {
-                OnlineNet.send({
-                  type: 'CHALLENGE_DONE',
-                  correctFirst: !hadMistake,
-                  errorsAdded: mistakeCount,
-                  streak: player.streak,
-                  bonusDelta,
-                  shield: player.shield,
-                  hearts: player.hearts
-                });
+                updateScoreboard();
+                await wait(280);
+                box.classList.remove('active');
+                if (myGen !== state.matchGeneration) return;
+                await resolveRollMovement(d1, d2, sum, bonusDelta, false);
+              } finally {
+                endLocalAction();
               }
-
-              updateScoreboard();
-              await wait(280);
-              box.classList.remove('active');
-              await resolveRollMovement(d1, d2, sum, bonusDelta, false);
             } else {
               btn.classList.add('wrong');
               btn.disabled = true;
@@ -5481,10 +5639,15 @@
                 updateActiveBanner();
                 updateScoreboard();
                 if (player.hearts <= 0) {
-                  player.totalChallenges += 1;
-                  box.classList.remove('active');
-                  if (state.online.active) OnlineNet.send({ type: 'HEARTS_DEPLETED', errorsAdded: mistakeCount });
-                  await handleHeartsDepleted(player);
+                  beginLocalAction();
+                  try {
+                    player.totalChallenges += 1;
+                    box.classList.remove('active');
+                    if (state.online.active) OnlineNet.send({ type: 'HEARTS_DEPLETED', turn: state.currentTurn, round: state.round, errorsAdded: mistakeCount });
+                    await handleHeartsDepleted(player);
+                  } finally {
+                    endLocalAction();
+                  }
                   return;
                 }
                 showToast(`💔 Ops! Perdeu 1 ❤️ (${player.hearts} restante${player.hearts === 1 ? '' : 's'}). Tente de novo!`);
@@ -5499,6 +5662,7 @@
       }
 
       async function handleHeartsDepleted(player) {
+        const myGen = state.matchGeneration;
         Sound.defeat();
         if (state.noElimination) {
           player.falls += 1;
@@ -5510,7 +5674,8 @@
           updateNumberLineMarkers();
           updateScoreboard();
           await wait(700);
-          advanceTurn();
+          if (myGen !== state.matchGeneration) return;
+          await advanceTurn();
         } else {
           player.eliminated = true;
           addLog(`💀 <strong>${escapeHtml(player.name)}</strong> perdeu todas as vidas (❤️) no Desafio Matemático!`, '#dc2626');
@@ -5524,7 +5689,8 @@
             return;
           }
           await wait(650);
-          advanceTurn();
+          if (myGen !== state.matchGeneration) return;
+          await advanceTurn();
         }
       }
 
@@ -5567,7 +5733,7 @@
           // In online mode, active player draws & broadcasts cardId + synced deck order!
           if (state.online.active && !isRemote) {
             const cardObj = drawCardFromDeck();
-            OnlineNet.send({ type: 'DRAW_CARD', cardId: cardObj.id, deck: [...state.deck] });
+            OnlineNet.send({ type: 'DRAW_CARD', cardId: cardObj.id, deck: [...state.deck], turn: state.currentTurn, round: state.round });
             await triggerSpecialCard(player, cardObj, false);
             return;
           } else if (state.online.active && isRemote) {
@@ -5582,7 +5748,7 @@
 
         await wait(240);
         if (myGen !== state.matchGeneration) return;
-        advanceTurn();
+        await advanceTurn();
       }
 
       /* ============================================================
@@ -5643,9 +5809,11 @@
             if (done) return;
             done = true;
             if (safetyTimer) { clearTimeout(safetyTimer); safetyTimer = null; }
+            untrack();
             if (clearLayer) hideCardFlightLayer();
             resolve();
           }
+          const untrack = trackPendingResolver(() => finishFlight(true));
           safetyTimer = setTimeout(() => finishFlight(false), 1050);
           state.activeTimers.push(safetyTimer);
 
@@ -5732,59 +5900,78 @@
       }
 
       async function applyPendingCard(mode = 'apply', isRemote = false) {
-        if (state.phase !== 'card' || !state.pendingCard) return;
-        const { player, card } = state.pendingCard;
-        state.pendingCard = null;
-        // Immediately invalidate card animation token & transition out of 'card' BEFORE any await! (Fix #2)
-        state.cardAnimToken += 1;
-        state.phase = 'card_resolving';
+        if (state.phase !== 'card' || !state.pendingCard) return false;
+        const trackLocal = !isRemote;
+        if (trackLocal && state.localBusy > 0) return false;
+        if (trackLocal) beginLocalAction();
+        try {
+          const myGen = state.matchGeneration;
+          const { player, card } = state.pendingCard;
+          state.pendingCard = null;
+          // Immediately invalidate card animation token & transition out of 'card' BEFORE any await! (Fix #2)
+          state.cardAnimToken += 1;
+          state.phase = 'card_resolving';
 
-        if (!isRemote && state.online.active) OnlineNet.send({ type: 'CARD_ACTION', mode });
+          if (!isRemote && state.online.active) OnlineNet.send({ type: 'CARD_ACTION', mode, turn: state.currentTurn, round: state.round });
 
-        document.getElementById('modal-card').classList.remove('open');
-        hideCardFlightLayer();
+          document.getElementById('modal-card').classList.remove('open');
+          hideCardFlightLayer();
 
-        if (mode === 'hold') {
-          player.heldCardId = card.id;
-          addLog(`🎒 <strong>${escapeHtml(player.name)}</strong> guardou a carta <strong>${card.title}</strong> na mão!`, '#d97706');
-          showToast(`🎒 ${player.name} guardou ${card.title} para usar depois!`);
-          updateScoreboard();
-          await wait(240);
-          advanceTurn();
-          return;
+          if (mode === 'hold') {
+            player.heldCardId = card.id;
+            addLog(`🎒 <strong>${escapeHtml(player.name)}</strong> guardou a carta <strong>${card.title}</strong> na mão!`, '#d97706');
+            showToast(`🎒 ${player.name} guardou ${card.title} para usar depois!`);
+            updateScoreboard();
+            await wait(240);
+            if (myGen !== state.matchGeneration) return true;
+            await advanceTurn();
+            return true;
+          }
+
+          // Shield blocks negative cards!
+          if (card.tone === 'bad' && player.shield) {
+            player.shield = false;
+            Sound.shield();
+            addLog(`🛡️ <strong>${escapeHtml(player.name)}</strong> usou o <strong>Escudo</strong> e anulou <strong>${card.title}</strong>!`, '#15803d');
+            showToast(`🛡️ Escudo protegeu ${player.name} contra ${card.title}!`);
+            updateScoreboard();
+            await wait(380);
+            if (myGen !== state.matchGeneration) return true;
+            await advanceTurn();
+            return true;
+          }
+
+          await executeCardEffect(player, card, false, isRemote);
+          return true;
+        } finally {
+          if (trackLocal) endLocalAction();
         }
-
-        // Shield blocks negative cards!
-        if (card.tone === 'bad' && player.shield) {
-          player.shield = false;
-          Sound.shield();
-          addLog(`🛡️ <strong>${escapeHtml(player.name)}</strong> usou o <strong>Escudo</strong> e anulou <strong>${card.title}</strong>!`, '#15803d');
-          showToast(`🛡️ Escudo protegeu ${player.name} contra ${card.title}!`);
-          updateScoreboard();
-          await wait(380);
-          advanceTurn();
-          return;
-        }
-
-        await executeCardEffect(player, card, false, isRemote);
       }
 
       async function useHeldCard(isRemote = false) {
-        if (state.phase !== 'ready') return;
+        if (state.phase !== 'ready') return false;
         const player = state.players[state.currentTurn];
-        if (!player || !player.heldCardId) return;
-        if (!isRemote && !isLocalTurn()) return;
+        if (!player || !player.heldCardId) return false;
+        if (!isRemote && (!isLocalTurn() || state.localBusy > 0)) return false;
 
-        const card = getCardById(player.heldCardId);
-        player.heldCardId = null;
-        if (!isRemote && state.online.active) OnlineNet.send({ type: 'USE_HELD_CARD', cardId: card.id });
+        const trackLocal = !isRemote;
+        if (trackLocal) beginLocalAction();
+        try {
+          const card = getCardById(player.heldCardId);
+          player.heldCardId = null;
+          if (!isRemote && state.online.active) OnlineNet.send({ type: 'USE_HELD_CARD', cardId: card.id, turn: state.currentTurn, round: state.round });
 
-        addLog(`🎒 <strong>${escapeHtml(player.name)}</strong> ativou a carta guardada: <strong>${card.title}</strong>!`, '#d97706');
-        showToast(`🎒 ${player.name} ativou ${card.title}!`);
-        await executeCardEffect(player, card, true, isRemote);
+          addLog(`🎒 <strong>${escapeHtml(player.name)}</strong> ativou a carta guardada: <strong>${card.title}</strong>!`, '#d97706');
+          showToast(`🎒 ${player.name} ativou ${card.title}!`);
+          await executeCardEffect(player, card, true, isRemote);
+          return true;
+        } finally {
+          if (trackLocal) endLocalAction();
+        }
       }
 
       async function executeCardEffect(player, card, fromHand = false, isRemote = false) {
+        const myGen = state.matchGeneration;
         state.phase = 'moving';
         updateActiveBanner();
 
@@ -5800,18 +5987,24 @@
             <div class="calc-detail"><strong>${card.title}</strong> · Nova posição: <strong>${formatSigned(newPos)}</strong></div>
           `;
           await animatePlayerMovement(player, card.delta);
+          if (myGen !== state.matchGeneration) return;
           if (await checkEndConditionsAfterMove(player, isRemote, fromHand)) return;
+          if (myGen !== state.matchGeneration) return;
           if (fromHand) {
+            state.pendingRoll = null;
+            state.pendingCard = null;
             state.phase = 'ready';
             state.stateSeq += 1;
             persistOnlineSnapshot();
+            broadcastHostTurnSync();
             updateActiveBanner();
             updateScoreboard();
             layoutAllPawnsImmediate();
             return;
           }
           await wait(240);
-          advanceTurn();
+          if (myGen !== state.matchGeneration) return;
+          await advanceTurn();
         } else if (card.effectType === 'extra_turn') {
           if (fromHand) {
             // Fix #5: Held Dado Brilhante queues a genuine extra turn AFTER the current turn's roll!
@@ -5819,9 +6012,12 @@
             Sound.cardExtra();
             addLog(`⚡ <strong>${escapeHtml(player.name)}</strong> armou <strong>${card.title}</strong>: ganhará uma 2ª jogada após este turno!`, '#d97706');
             showToast(`⚡ Dado Brilhante armado! Jogue agora e terá um turno extra em seguida!`);
+            state.pendingRoll = null;
+            state.pendingCard = null;
             state.phase = 'ready';
             state.stateSeq += 1;
             persistOnlineSnapshot();
+            broadcastHostTurnSync();
             updateActiveBanner();
             updateScoreboard();
             layoutAllPawnsImmediate();
@@ -5829,9 +6025,15 @@
           }
           addLog(`✨ <strong>${escapeHtml(player.name)}</strong> ativou <strong>${card.title}</strong> e ganhou turno extra!`, '#d97706');
           showToast(`✨ Turno extra imediato para ${player.name}!`);
+          state.pendingRoll = null;
+          state.pendingCard = null;
           state.phase = 'ready';
           state.stateSeq += 1;
           persistOnlineSnapshot();
+          broadcastHostTurnSync();
+          if (state.online.active && state.online.role === 'guest' && state.currentTurn === state.online.localPlayerIdx) {
+            sendGuestTurnCommit(state.currentTurn);
+          }
           updateActiveBanner();
           updateScoreboard();
           layoutAllPawnsImmediate();
@@ -5842,7 +6044,8 @@
           showToast(`🪵 ${player.name} ficará 1 rodada sem jogar!`);
           updateScoreboard();
           await wait(380);
-          advanceTurn();
+          if (myGen !== state.matchGeneration) return;
+          await advanceTurn();
         }
       }
 
@@ -5895,24 +6098,27 @@
               Sound.cardBad();
               showToast('🛡️ Guardião barrou a ponte! Volte 3 casas e tente novamente.');
               addLog(`🛡️ <strong>${escapeHtml(player.name)}</strong> errou o Desafio do Guardião e recuou para <strong>+26</strong>!`, '#d97706');
-              if (state.online.active) OnlineNet.send({ type: 'GUARDIAN_FAIL', fromHand });
+              if (state.online.active) OnlineNet.send({ type: 'GUARDIAN_FAIL', fromHand, turn: state.currentTurn, round: state.round });
               state.phase = 'moving';
               await animatePlayerMovement(player, -3);
               if (fromHand) {
+                state.pendingRoll = null;
+                state.pendingCard = null;
                 state.phase = 'ready';
                 state.stateSeq += 1;
                 persistOnlineSnapshot();
+                broadcastHostTurnSync();
                 updateActiveBanner();
                 updateScoreboard();
                 layoutAllPawnsImmediate();
               } else {
                 await wait(240);
-                advanceTurn();
+                await advanceTurn();
               }
               return true;
             }
             addLog(`🛡️ <strong>${escapeHtml(player.name)}</strong> venceu o Desafio do Guardião da Ponte!`, '#15803d');
-            if (state.online.active) OnlineNet.send({ type: 'GUARDIAN_PASS' });
+            if (state.online.active) OnlineNet.send({ type: 'GUARDIAN_PASS', turn: state.currentTurn, round: state.round });
           }
 
           player.won = true;
@@ -5960,6 +6166,11 @@
       async function advanceTurn() {
         if (state.phase === 'gameover') return;
         const myGen = state.matchGeneration;
+        const endedTurnIdx = state.currentTurn;
+
+        // Clear transient turn payloads so stale rolls/cards can never bleed into the next turn!
+        state.pendingRoll = null;
+        state.pendingCard = null;
 
         // Defensive cleanup so no modal or card overlay can ever stay stuck across turns!
         document.getElementById('modal-card').classList.remove('open');
@@ -5974,6 +6185,10 @@
           state.phase = 'ready';
           state.stateSeq += 1;
           persistOnlineSnapshot();
+          broadcastHostTurnSync();
+          if (state.online.active && state.online.role === 'guest' && endedTurnIdx === state.online.localPlayerIdx) {
+            sendGuestTurnCommit(endedTurnIdx);
+          }
           updateActiveBanner();
           updateScoreboard();
           updateNumberLineMarkers();
@@ -5986,7 +6201,7 @@
         const n = state.players.length;
         let attempts = 0;
 
-        while (attempts < n * 2) {
+        while (attempts < n * 3) {
           const prevTurn = state.currentTurn;
           state.currentTurn = (state.currentTurn + 1) % n;
           if (state.currentTurn <= prevTurn) {
@@ -5995,6 +6210,9 @@
               const ranked = [...state.players].filter(p => !p.eliminated).sort((a, b) => calcPlayerScore(b) - calcPlayerScore(a) || b.pos - a.pos);
               if (ranked[0]) ranked[0].won = true;
               endGame(ranked[0] || null, `Limite de ${state.roundLimit} rodadas atingido! Vitória por maior pontuação.`);
+              if (state.online.active && state.online.role === 'guest' && endedTurnIdx === state.online.localPlayerIdx) {
+                sendGuestTurnCommit(endedTurnIdx);
+              }
               return;
             }
           }
@@ -6019,6 +6237,10 @@
           state.phase = 'ready';
           state.stateSeq += 1;
           persistOnlineSnapshot();
+          broadcastHostTurnSync();
+          if (state.online.active && state.online.role === 'guest' && endedTurnIdx === state.online.localPlayerIdx) {
+            sendGuestTurnCommit(endedTurnIdx);
+          }
           updateActiveBanner();
           updateScoreboard();
           updateNumberLineMarkers();
@@ -6033,6 +6255,8 @@
 
       function endGame(winner, subtitle) {
         state.cardAnimToken += 1;
+        state.pendingRoll = null;
+        state.pendingCard = null;
         clearTimers();
         hideCardFlightLayer();
         document.getElementById('modal-card').classList.remove('open');
@@ -6041,6 +6265,7 @@
         state.phase = 'gameover';
         state.stateSeq += 1;
         persistOnlineSnapshot();
+        broadcastHostTurnSync();
         updateActiveBanner();
         updateScoreboard();
         updateNumberLineMarkers();
@@ -6070,8 +6295,17 @@
       }
 
       /* ============================================================
-         ONLINE MESSAGE QUEUE (STRICT SEQUENTIAL FIFO — FIX #1 & #3!)
+         ONLINE MESSAGE QUEUE (STRICT SEQUENTIAL FIFO + SELF-HEAL)
       ============================================================ */
+      let lastSyncReqAt = 0;
+      function requestHostSyncIfNeeded() {
+        if (!state.online.active || state.online.role !== 'guest' || !state.online.gameInitialized) return;
+        const now = Date.now();
+        if (now - lastSyncReqAt < 1800) return;
+        lastSyncReqAt = now;
+        OnlineNet.send({ type: 'REQUEST_SYNC' });
+      }
+
       function enqueueRemoteMessage(msg) {
         if (!msg || !msg.type) return;
         // Out-of-band real-time voice & chat never wait behind game animations!
@@ -6086,18 +6320,19 @@
         // Authoritative snapshot supersedes any pending outdated messages!
         if (msg.type === 'STATE_SNAPSHOT') {
           state.remoteQueue = [];
-          applyStateSnapshot(msg.snapshot, msg.stateSeq);
+          applyStateSnapshot(msg.snapshot, msg.stateSeq, Boolean(msg.silent));
           return;
         }
         state.remoteQueue.push(msg);
-        if (!state.drainingQueue) drainRemoteQueue();
+        if (!state.drainingQueue && state.localBusy === 0) drainRemoteQueue();
       }
 
       async function drainRemoteQueue() {
-        if (state.drainingQueue) return;
+        if (state.drainingQueue || state.localBusy > 0) return;
         state.drainingQueue = true;
         try {
           while (state.remoteQueue.length > 0) {
+            if (state.localBusy > 0) break;
             const msg = state.remoteQueue.shift();
             await handleRemoteMessage(msg);
           }
@@ -6105,27 +6340,85 @@
           // Never let an unexpected message error jam the queue!
         } finally {
           state.drainingQueue = false;
+          if (state.localBusy === 0 && state.remoteQueue.length > 0) {
+            setTimeout(() => drainRemoteQueue(), 0);
+          }
         }
       }
 
       async function handleRemoteMessage(msg) {
         if (!msg || !msg.type) return;
+        const myGen = state.matchGeneration;
         switch (msg.type) {
           case 'START_GAME':
             startGameWithConfig(msg.payload, true);
             break;
-          case 'ROLL':
-            await handleRollAction({ faceIdx1: msg.faceIdx1, faceIdx2: msg.faceIdx2 });
+          case 'TURN_SYNC': {
+            if (state.online.role !== 'guest' || !msg.snapshot) break;
+            const snap = msg.snapshot;
+            if ((msg.stateSeq || 0) < state.stateSeq) break;
+            // Never interrupt the local active player if they ALREADY started acting on this exact turn!
+            if (snap.currentTurn === state.currentTurn && snap.round === state.round &&
+                isLocalTurn() && state.phase !== 'ready' && state.phase !== 'gameover' && snap.phase !== 'gameover') {
+              break;
+            }
+            if (isStateSyncedWithSnapshot(snap)) {
+              state.stateSeq = Math.max(state.stateSeq, msg.stateSeq || 0);
+              if (Array.isArray(snap.deck)) {
+                state.deck = [...snap.deck];
+                document.getElementById('deck-count').textContent = state.deck.length;
+              }
+              persistOnlineSnapshot();
+            } else {
+              const wasGameOver = state.phase === 'gameover';
+              applyStateSnapshot(snap, msg.stateSeq || 0, true);
+              if (snap.phase === 'gameover' && !wasGameOver) {
+                const winner = state.players.find(p => p.won) || [...state.players].filter(p => !p.eliminated).sort((a, b) => calcPlayerScore(b) - calcPlayerScore(a) || b.pos - a.pos)[0] || null;
+                endGame(winner, winner ? `${winner.name} venceu a partida!` : 'Fim de partida!');
+              }
+            }
             break;
-          case 'REROLL':
-            await executeAmuletReroll(msg.whichDie, msg.newIdx);
+          }
+          case 'GUEST_TURN_COMMIT': {
+            // Host-only recovery if a guest's final action packet was lost on an unstable mobile connection
+            if (state.online.role !== 'host' || !msg.snapshot) break;
+            const snap = msg.snapshot;
+            if (typeof msg.fromTurn === 'number' && state.currentTurn === msg.fromTurn && state.phase !== 'gameover') {
+              const advanced = snap.currentTurn !== msg.fromTurn || snap.round > state.round || snap.phase === 'gameover' || (msg.stateSeq || 0) > state.stateSeq;
+              if (advanced) {
+                const wasGameOver = state.phase === 'gameover';
+                applyStateSnapshot(snap, Math.max(state.stateSeq + 1, msg.stateSeq || 0), true);
+                broadcastHostTurnSync();
+                if (snap.phase === 'gameover' && !wasGameOver) {
+                  const winner = state.players.find(p => p.won) || [...state.players].filter(p => !p.eliminated).sort((a, b) => calcPlayerScore(b) - calcPlayerScore(a) || b.pos - a.pos)[0] || null;
+                  endGame(winner, winner ? `${winner.name} venceu a partida!` : 'Fim de partida!');
+                }
+              }
+            }
             break;
-          case 'CONFIRM_ROLL':
-            await confirmRollWithoutReroll(true);
+          }
+          case 'ROLL': {
+            if (typeof msg.turn === 'number' && msg.turn !== state.currentTurn) {
+              requestHostSyncIfNeeded();
+              break;
+            }
+            const ok = await handleRollAction({ faceIdx1: msg.faceIdx1, faceIdx2: msg.faceIdx2 });
+            if (!ok) requestHostSyncIfNeeded();
             break;
+          }
+          case 'REROLL': {
+            const ok = await executeAmuletReroll(msg.whichDie, msg.newIdx);
+            if (!ok) requestHostSyncIfNeeded();
+            break;
+          }
+          case 'CONFIRM_ROLL': {
+            const ok = await confirmRollWithoutReroll(true);
+            if (!ok) requestHostSyncIfNeeded();
+            break;
+          }
           case 'CHALLENGE_DONE': {
             const p = state.players[state.currentTurn];
-            if (p && state.pendingRoll) {
+            if (p && state.pendingRoll && (typeof msg.turn !== 'number' || msg.turn === state.currentTurn)) {
               p.totalChallenges += 1;
               if (msg.correctFirst) p.correctFirst += 1;
               p.errors += msg.errorsAdded || 0;
@@ -6134,34 +6427,44 @@
               if (typeof msg.hearts === 'number') p.hearts = msg.hearts;
               updateScoreboard();
               await resolveRollMovement(state.pendingRoll.d1, state.pendingRoll.d2, state.pendingRoll.sum, msg.bonusDelta || 0, true);
+            } else {
+              requestHostSyncIfNeeded();
             }
             break;
           }
           case 'HEARTS_DEPLETED': {
             const p = state.players[state.currentTurn];
-            if (p) {
+            if (p && (typeof msg.turn !== 'number' || msg.turn === state.currentTurn)) {
               p.totalChallenges += 1;
               p.errors += msg.errorsAdded || 0;
               p.streak = 0;
               p.hearts = 0;
               await handleHeartsDepleted(p);
+            } else {
+              requestHostSyncIfNeeded();
             }
             break;
           }
           case 'DRAW_CARD': {
             const p = state.players[state.currentTurn];
-            if (p) {
+            if (p && (typeof msg.turn !== 'number' || msg.turn === state.currentTurn)) {
               const cardObj = drawCardFromDeck(msg.cardId, msg.deck || null);
               await triggerSpecialCard(p, cardObj, true);
+            } else {
+              requestHostSyncIfNeeded();
             }
             break;
           }
-          case 'CARD_ACTION':
-            await applyPendingCard(msg.mode, true);
+          case 'CARD_ACTION': {
+            const ok = await applyPendingCard(msg.mode, true);
+            if (!ok) requestHostSyncIfNeeded();
             break;
-          case 'USE_HELD_CARD':
-            await useHeldCard(true);
+          }
+          case 'USE_HELD_CARD': {
+            const ok = await useHeldCard(true);
+            if (!ok) requestHostSyncIfNeeded();
             break;
+          }
           case 'GUARDIAN_PASS': {
             const p = state.players[state.currentTurn];
             if (p) {
@@ -6179,16 +6482,21 @@
               showToast(`🛡️ Guardião barrou ${p.name}! Recuou 3 casas.`);
               addLog(`🛡️ <strong>${escapeHtml(p.name)}</strong> errou o Desafio do Guardião e recuou para <strong>+26</strong>!`, '#d97706');
               await animatePlayerMovement(p, -3);
+              if (myGen !== state.matchGeneration) break;
               if (msg.fromHand) {
+                state.pendingRoll = null;
+                state.pendingCard = null;
                 state.phase = 'ready';
                 state.stateSeq += 1;
                 persistOnlineSnapshot();
+                broadcastHostTurnSync();
                 updateActiveBanner();
                 updateScoreboard();
                 layoutAllPawnsImmediate();
               } else {
                 await wait(240);
-                advanceTurn();
+                if (myGen !== state.matchGeneration) break;
+                await advanceTurn();
               }
             }
             break;
@@ -6279,6 +6587,7 @@
         state.cardAnimToken += 1;
         state.remoteQueue = [];
         state.drainingQueue = false;
+        state.localBusy = 0;
         clearTimers();
         hideTableDiceOverlay();
         hideCardFlightLayer();
