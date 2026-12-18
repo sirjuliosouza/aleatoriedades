@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Trilha no Pântano — Jogo Educacional de Números Inteiros</title>
   <meta name="description" content="Jogo de tabuleiro educacional sobre adição de números inteiros com dados 3D D6/D8/D10 sem lacunas, cartas ilustradas, multiplayer online 2P, desafio matemático com contador de acertos, modos PC/Celular e Tela Cheia." />
+  <meta name="theme-color" content="#0d3b3d" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Trilha no Pântano" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
   <style>
     :root {
       --bg-swamp-1: #165954;
@@ -7259,6 +7267,13 @@
       applyDeviceMode(state.deviceMode);
       bindEvents();
     })();
+  </script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function () {});
+      });
+    }
   </script>
 </body>
 </html>

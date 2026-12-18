@@ -1,0 +1,43 @@
+{
+  "id": "/aleatoriedades/jogos/trilha-no-pantano/",
+  "name": "Trilha no Pântano",
+  "short_name": "Trilha Pântano",
+  "description": "Jogo de tabuleiro educacional sobre adição de números inteiros com dados 3D D6/D8/D10 sem lacunas, cartas ilustradas e modo multiplayer.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#072226",
+  "theme_color": "#0d3b3d",
+  "lang": "pt-BR",
+  "categories": [
+    "education",
+    "games"
+  ],
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
