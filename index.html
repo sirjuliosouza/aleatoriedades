@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aleatoriedades — Coleção de Páginas HTML</title>
+  <meta name="description" content="Coleção organizada de jogos, ferramentas offline e visualizadores 3D criados por Julio Souza.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="page-shell">
+    <header class="site-header">
+      <span class="eyebrow">sirjuliosouza / aleatoriedades</span>
+      <h1>Aleatoriedades</h1>
+      <p class="site-subtitle">
+        Coleção organizada de páginas HTML, jogos educacionais, ferramentas offline e experimentos visuais.
+      </p>
+    </header>
+
+    <main>
+      <section class="controls-bar" aria-label="Filtros e busca">
+        <nav class="filter-group" aria-label="Filtrar por categoria">
+          <button type="button" class="filter-btn" id="filter-todos" data-filter="todos" aria-pressed="true">Todos (2)</button>
+          <button type="button" class="filter-btn" id="filter-jogos" data-filter="jogos" aria-pressed="false">Jogos</button>
+          <button type="button" class="filter-btn" id="filter-ferramentas" data-filter="ferramentas" aria-pressed="false">Ferramentas</button>
+          <button type="button" class="filter-btn" id="filter-projetos" data-filter="projetos" aria-pressed="false">Projetos 3D</button>
+        </nav>
+
+        <div class="search-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input
+            type="search"
+            id="search-projects"
+            class="search-input"
+            placeholder="Buscar página..."
+            aria-label="Buscar página por título ou descrição"
+          >
+        </div>
+      </section>
+
+      <section class="projects-grid" id="projects-grid" aria-label="Lista de páginas">
+
+        <article class="project-card" id="card-gerador-provas" data-category="ferramentas">
+          <div class="card-top">
+            <div class="card-meta">
+              <span class="category-tag" data-category="ferramentas">Ferramenta</span>
+              <span class="card-path">ferramentas/gerador-de-provas</span>
+            </div>
+            <h2 class="card-title">Gerador de Provas Offline</h2>
+            <p class="card-desc">
+              Aplicação offline com suporte a LaTeX, banco local (IndexedDB), cartão-resposta OMR, gabarito e impressão em PDF.
+            </p>
+          </div>
+          <div class="card-actions">
+            <a class="btn-primary" id="open-gerador-provas" href="./ferramentas/gerador-de-provas/">Abrir página →</a>
+            <button type="button" class="btn-copy" data-copy-path="ferramentas/gerador-de-provas/">Copiar link</button>
+          </div>
+        </article>
+
+        <article class="project-card" id="card-casinha-3d" data-category="projetos">
+          <div class="card-top">
+            <div class="card-meta">
+              <span class="category-tag" data-category="projetos">Projeto 3D</span>
+              <span class="card-path">projetos/casinha-antirruido-3d</span>
+            </div>
+            <h2 class="card-title">Casinha Antirruído 5 Camadas 3D</h2>
+            <p class="card-desc">
+              Visualizador 3D interativo com câmeras rápidas, modo raio-x e inspeção detalhada das 5 camadas acústicas.
+            </p>
+          </div>
+          <div class="card-actions">
+            <a class="btn-primary" id="open-casinha-3d" href="./projetos/casinha-antirruido-3d/">Abrir página →</a>
+            <button type="button" class="btn-copy" data-copy-path="projetos/casinha-antirruido-3d/">Copiar link</button>
+          </div>
+        </article>
+      </section>
+
+      <div class="empty-state" id="empty-state" hidden>
+        Nenhuma página encontrada para esse filtro ou busca.
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <span>Publicado via GitHub Pages</span>
+      <a href="https://github.com/sirjuliosouza/aleatoriedades" target="_blank" rel="noopener noreferrer">
+        Ver repositório no GitHub
+      </a>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const filterButtons = Array.from(document.querySelectorAll('.filter-btn'));
+      const searchInput = document.getElementById('search-projects');
+      const cards = Array.from(document.querySelectorAll('.project-card'));
+      const emptyState = document.getElementById('empty-state');
+      let activeFilter = 'todos';
+
+      function normalize(str) {
+        return str
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '');
+      }
+
+      function applyFilters() {
+        const query = normalize(searchInput.value.trim());
+        let visibleCount = 0;
+
+        cards.forEach((card) => {
+          const matchesCategory = activeFilter === 'todos' || card.dataset.category === activeFilter;
+          const matchesQuery = !query || normalize(card.textContent).includes(query);
+          const visible = matchesCategory && matchesQuery;
+          card.hidden = !visible;
+          if (visible) visibleCount += 1;
+        });
+
+        emptyState.hidden = visibleCount > 0;
+      }
+
+      filterButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeFilter = btn.dataset.filter;
+          filterButtons.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+          applyFilters();
+        });
+      });
+
+      searchInput.addEventListener('input', applyFilters);
+
+      document.querySelectorAll('.btn-copy').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const fullUrl = new URL(btn.dataset.copyPath, window.location.href).href;
+          try {
+            await navigator.clipboard.writeText(fullUrl);
+            const originalText = btn.textContent;
+            btn.textContent = 'Copiado!';
+            btn.classList.add('copied');
+            setTimeout(() => {
+              btn.textContent = originalText;
+              btn.classList.remove('copied');
+            }, 1800);
+          } catch {
+            window.prompt('Copie o link abaixo:', fullUrl);
+          }
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
