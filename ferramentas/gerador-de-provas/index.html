@@ -1598,15 +1598,17 @@
           </div>
         </div>
         <div class="muted" id="db-storage-estimate">Calculando uso de armazenamento...</div>
+        <div class="muted" id="db-shared-status" style="margin-top: 6px;"></div>
       </div>
 
       <div class="card">
         <div class="card-head">
-          <span class="card-title">Exportar e Importar Banco Completo</span>
+          <span class="card-title">Banco Compartilhado e Backup Local</span>
         </div>
-        <p class="muted" style="margin-top: 0;">Salve uma cópia de segurança em arquivo <code>.json</code> para transferir entre dispositivos ou restaurar seus dados.</p>
+        <p class="muted" style="margin-top: 0;">O banco compartilhado da plataforma é carregado automaticamente ao abrir a página. Você também pode sincronizar novamente, exportar ou importar um arquivo <code>.json</code>.</p>
         <div class="actions-row">
-          <button type="button" class="btn btn-primary" data-action="export-db">Exportar Backup (.json)</button>
+          <button type="button" class="btn btn-primary" data-action="sync-shared-bank">Sincronizar Banco Compartilhado</button>
+          <button type="button" class="btn btn-outline" data-action="export-db">Exportar Backup (.json)</button>
           <button type="button" class="btn btn-outline" data-action="import-db-trigger">Importar Backup (.json)</button>
           <button type="button" class="btn btn-danger" data-action="reset-db">Restaurar Padrões</button>
         </div>
@@ -2247,45 +2249,152 @@
         };
       }
 
+      function normalizeQuestionRecord(item, idx) {
+        const rawType = String(item.tipo ?? item.type ?? '').toLowerCase();
+        const rawAlts = Array.isArray(item.alternativas)
+          ? item.alternativas
+          : (Array.isArray(item.alternatives) ? item.alternatives : []);
+        const rawAltImgs = Array.isArray(item.altImagens) ? item.altImagens : [];
+        const hasRealAlts = rawAlts.some(a => String(a || '').trim() !== '');
+        const hasRealAltImgs = rawAltImgs.some(a => String(a || '').trim() !== '');
+        const isObj = rawType === 'objetiva' || (rawType !== 'dissertativa' && (hasRealAlts || hasRealAltImgs));
+        const altTipo = isObj && (item.altTipo === 'imagem' || hasRealAltImgs) ? 'imagem' : 'texto';
+
+        let subStr = '';
+        const rawSub = item.subitems !== undefined ? item.subitems : item.subitens;
+        if (Array.isArray(rawSub)) {
+          const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+          subStr = rawSub
+            .map(s => String(s || '').trim())
+            .filter(Boolean)
+            .map((line, i) => (/^[a-z]\)\s/i.test(line) ? line : `${letters[i] || (i + 1)}) ${line}`))
+            .join('\n');
+        } else if (typeof rawSub === 'string') {
+          subStr = rawSub.trim();
+        }
+
+        const rawSpace = item.spaceMm !== undefined ? item.spaceMm : item.espacoMm;
+        const parsedSpace = parseInt(rawSpace, 10);
+
+        return {
+          id: String(item.id || `q-${Date.now()}-${idx || 0}`),
+          type: isObj ? 'objetiva' : 'dissertativa',
+          tipo: isObj ? 'objetiva' : 'dissertativa',
+          materia: String(item.materia || 'Matemática').trim(),
+          ano: String(item.ano || '9º Ano').trim(),
+          bimestre: normalizeBimestre(item.bimestre),
+          dificuldade: normalizeDifficulty(item.dificuldade),
+          bloom: normalizeBloom(item.bloom),
+          bncc: String(item.bncc || '').trim().toUpperCase(),
+          topic: String(item.topic ?? item.tema ?? '').trim(),
+          points: String(item.points ?? item.pontos ?? '1 ponto').trim(),
+          statement: String(item.statement ?? item.enunciado ?? '').trim(),
+          imagemSvg: typeof item.imagemSvg === 'string' ? item.imagemSvg : '',
+          imagemDataUrl: typeof item.imagemDataUrl === 'string' ? item.imagemDataUrl : '',
+          fonte: typeof item.fonte === 'string' ? item.fonte : '',
+          altTipo,
+          alternatives: isObj ? [0, 1, 2, 3, 4].map(i => String(rawAlts[i] || '').trim()) : [],
+          altImagens: [0, 1, 2, 3, 4].map(i => String(rawAltImgs[i] || '')),
+          correct: isObj ? String(item.correct ?? item.correta ?? 'A').trim().toUpperCase() : '',
+          subitems: !isObj ? subStr : '',
+          subCols: parseInt(item.subCols ?? item.subitensColunas, 10) === 2 ? 2 : 1,
+          spaceMm: !isObj ? (Number.isFinite(parsedSpace) ? Math.max(0, Math.min(80, parsedSpace)) : 12) : 0,
+          answer: String(item.answer ?? item.resolucao ?? item.gabarito ?? '').trim()
+        };
+      }
+
+      function normalizeSchoolRecord(s, idx) {
+        const composedNetwork = [s.org, s.secretaria].map(v => String(v || '').trim()).filter(Boolean).join(' · ');
+        return {
+          ...s,
+          id: String(s.id || `esc-${idx + 1}`),
+          name: String(s.name || 'Escola').trim(),
+          network: String(s.network || composedNetwork || '').trim(),
+          logoLeft: typeof s.logoLeft === 'string' ? s.logoLeft : '',
+          logoRight: typeof s.logoRight === 'string' ? s.logoRight : ''
+        };
+      }
+
+      function normalizeTemplateRecord(t, idx) {
+        const hdrMap = {
+          latex: 'latex',
+          compact: 'compact',
+          grid: 'grid',
+          minimal: 'minimal',
+          'ilhabela-latex': 'latex',
+          'eva-oficial': 'latex',
+          'print-oficial': 'grid',
+          'lista-recuperacao': 'compact',
+          classic: 'grid'
+        };
+        const rawHdr = String(t.headerStyle || 'latex').toLowerCase();
+        return {
+          ...t,
+          id: String(t.id || `tpl-${idx + 1}`),
+          name: String(t.name || 'Modelo').trim(),
+          orientation: t.orientation === 'landscape' ? 'landscape' : 'portrait',
+          columns: parseInt(t.columns, 10) === 1 ? 1 : 2,
+          headerStyle: hdrMap[rawHdr] || 'latex',
+          qBarStyle: ['fill', 'line', 'plain'].includes(t.qBarStyle) ? t.qBarStyle : (rawHdr === 'lista-recuperacao' ? 'line' : 'fill'),
+          font: t.font === 'sans' ? 'sans' : 'serif',
+          fontSize: ['9', '10', '11'].includes(String(t.fontSize)) ? String(t.fontSize) : '10',
+          margin: t.margin === 'compact' ? 'compact' : 'normal',
+          showLogos: t.showLogos !== false,
+          showGuide: t.showGuide !== undefined ? Boolean(t.showGuide) : (t.showInstructions !== false),
+          showFooter: t.showFooter !== false
+        };
+      }
+
       function normalizeDBData(parsed) {
-        if (!parsed || !Array.isArray(parsed.schools) || !Array.isArray(parsed.questions) || !parsed.exam) {
+        if (!parsed || !Array.isArray(parsed.schools) || !Array.isArray(parsed.questions)) {
           return createDefaultDB();
         }
-        if (!Array.isArray(parsed.templates) || !parsed.templates.length) {
-          parsed.templates = createDefaultTemplates();
+        const schools = parsed.schools.length
+          ? parsed.schools.map((s, i) => normalizeSchoolRecord(s, i))
+          : createDefaultDB().schools;
+        const templates = (Array.isArray(parsed.templates) && parsed.templates.length)
+          ? parsed.templates.map((t, i) => normalizeTemplateRecord(t, i))
+          : createDefaultTemplates();
+        const questions = parsed.questions
+          .map((q, i) => normalizeQuestionRecord(q, i))
+          .filter(q => q.statement);
+
+        let exam = parsed.exam ? { ...parsed.exam } : null;
+        if (!exam && parsed.examMeta) {
+          const meta = parsed.examMeta;
+          const matchedTpl = templates.find(t => t.id === meta.templateId) || templates[0];
+          const omrMap = { start: 'inicio', inicio: 'inicio', end: 'fim', fim: 'fim', separate: 'aparte', aparte: 'aparte', none: 'nenhum', nenhum: 'nenhum' };
+          const defaultExam = createDefaultDB().exam;
+          exam = {
+            schoolId: meta.schoolId || schools[0].id,
+            templateId: meta.templateId || templates[0].id,
+            title: String(meta.title || defaultExam.title),
+            subject: String(meta.subject || defaultExam.subject),
+            teacher: String(meta.professor || meta.teacher || defaultExam.teacher),
+            grade: String(meta.grade || defaultExam.grade),
+            date: String(meta.date || (meta.year ? `___/___/${meta.year}` : defaultExam.date)),
+            guide: String((matchedTpl && matchedTpl.instructions) || defaultExam.guide),
+            mode: 'student',
+            omrPos: omrMap[String((matchedTpl && matchedTpl.omrPlacement) || 'inicio').toLowerCase()] || 'inicio',
+            omrGuide: DEFAULT_OMR_GUIDE,
+            dissertLoc: 'prova',
+            dissertStyle: (matchedTpl && matchedTpl.answerStyle === 'lines') ? 'pautado' : 'branco',
+            selectedIds: Array.isArray(parsed.selectedIds) ? parsed.selectedIds.slice() : []
+          };
         }
-        if (!parsed.exam.templateId) parsed.exam.templateId = parsed.templates[0].id;
-        if (!parsed.exam.schoolId && parsed.schools.length) parsed.exam.schoolId = parsed.schools[0].id;
-        if (!parsed.exam.omrPos) parsed.exam.omrPos = 'inicio';
-        if (typeof parsed.exam.omrGuide !== 'string') parsed.exam.omrGuide = DEFAULT_OMR_GUIDE;
-        if (!parsed.exam.dissertLoc) parsed.exam.dissertLoc = 'prova';
-        if (!parsed.exam.dissertStyle) parsed.exam.dissertStyle = 'branco';
-        if (!Array.isArray(parsed.exam.selectedIds)) parsed.exam.selectedIds = [];
+        if (!exam) exam = createDefaultDB().exam;
 
-        parsed.questions.forEach(q => {
-          q.type = q.type === 'objetiva' ? 'objetiva' : 'dissertativa';
-          q.tipo = q.type;
-          q.materia = q.materia || 'Matemática';
-          q.ano = q.ano || '9º Ano';
-          q.bimestre = normalizeBimestre(q.bimestre);
-          q.dificuldade = normalizeDifficulty(q.dificuldade);
-          q.bloom = normalizeBloom(q.bloom);
-          q.imagemSvg = typeof q.imagemSvg === 'string' ? q.imagemSvg : '';
-          q.imagemDataUrl = typeof q.imagemDataUrl === 'string' ? q.imagemDataUrl : '';
-          q.fonte = typeof q.fonte === 'string' ? q.fonte : '';
-          q.altTipo = q.altTipo === 'imagem' ? 'imagem' : 'texto';
-          q.altImagens = Array.isArray(q.altImagens)
-            ? [0, 1, 2, 3, 4].map(i => String(q.altImagens[i] || ''))
-            : ['', '', '', '', ''];
-          if (q.type === 'objetiva' && !Array.isArray(q.alternatives)) {
-            q.alternatives = ['', '', '', '', ''];
-          }
-          if (Array.isArray(q.subitems)) {
-            q.subitems = q.subitems.join('\n');
-          }
-        });
+        if (!exam.templateId || !templates.some(t => t.id === exam.templateId)) exam.templateId = templates[0].id;
+        if ((!exam.schoolId || !schools.some(s => s.id === exam.schoolId)) && schools.length) exam.schoolId = schools[0].id;
+        if (!exam.omrPos) exam.omrPos = 'inicio';
+        if (typeof exam.omrGuide !== 'string') exam.omrGuide = DEFAULT_OMR_GUIDE;
+        if (!exam.dissertLoc) exam.dissertLoc = 'prova';
+        if (!exam.dissertStyle) exam.dissertStyle = 'branco';
+        if (!Array.isArray(exam.selectedIds)) exam.selectedIds = [];
+        const validIds = new Set(questions.map(q => q.id));
+        exam.selectedIds = exam.selectedIds.filter(id => validIds.has(id));
 
-        return parsed;
+        return { schools, templates, questions, exam };
       }
 
       /* ======================================================================
@@ -2434,6 +2543,104 @@
         }
       }
 
+      const SHARED_BANK_URL = './banco-compartilhado.json';
+      const SHARED_SYNC_STORAGE_KEY = 'gerador_provas_shared_sync_v1';
+      let cachedSharedBankRaw = null;
+      let sharedBankInfo = { loaded: false, count: 0, exportedAt: '' };
+
+      function isOnlyBuiltInSampleDB(data) {
+        const sampleQIds = new Set(['q-1', 'q-2', 'q-3', 'q-4', 'q-5', 'q-6', 'q-7', 'q-8']);
+        const sampleSIds = new Set(['esc-1']);
+        const qList = Array.isArray(data && data.questions) ? data.questions : [];
+        const sList = Array.isArray(data && data.schools) ? data.schools : [];
+        const onlySampleQ = qList.length <= sampleQIds.size && qList.every(q => sampleQIds.has(q.id));
+        const onlySampleS = sList.length <= sampleSIds.size && sList.every(s => sampleSIds.has(s.id));
+        return onlySampleQ && onlySampleS;
+      }
+
+      function getSharedSyncStamp() {
+        try { return localStorage.getItem(SHARED_SYNC_STORAGE_KEY) || ''; } catch (e) { return ''; }
+      }
+
+      function setSharedSyncStamp(stamp) {
+        try { localStorage.setItem(SHARED_SYNC_STORAGE_KEY, String(stamp || '')); } catch (e) {}
+      }
+
+      function mergeSharedBankIntoDB(sharedDB, forceUpdateExisting) {
+        let addedQ = 0, updatedQ = 0, addedS = 0, addedT = 0;
+
+        sharedDB.schools.forEach(s => {
+          const idx = db.schools.findIndex(x => x.id === s.id);
+          if (idx < 0) { db.schools.push(s); addedS++; }
+          else if (forceUpdateExisting) { db.schools[idx] = s; }
+        });
+
+        sharedDB.templates.forEach(t => {
+          const idx = db.templates.findIndex(x => x.id === t.id);
+          if (idx < 0) { db.templates.push(t); addedT++; }
+          else if (forceUpdateExisting) { db.templates[idx] = t; }
+        });
+
+        sharedDB.questions.forEach(q => {
+          const idx = db.questions.findIndex(x => x.id === q.id);
+          if (idx < 0) { db.questions.push(q); addedQ++; }
+          else if (forceUpdateExisting) { db.questions[idx] = q; updatedQ++; }
+        });
+
+        return { addedQ, updatedQ, addedS, addedT };
+      }
+
+      async function syncSharedBank(opts) {
+        const options = opts || {};
+        try {
+          const resp = await fetch(`${SHARED_BANK_URL}?t=${Date.now()}`, { cache: 'no-cache' });
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          const raw = await resp.json();
+          cachedSharedBankRaw = raw;
+          const sharedDB = normalizeDBData(raw);
+          const versionStamp = String(raw.exportedAt || raw.version || sharedDB.questions.length);
+          sharedBankInfo = {
+            loaded: true,
+            count: sharedDB.questions.length,
+            exportedAt: String(raw.exportedAt || '')
+          };
+
+          const lastStamp = getSharedSyncStamp();
+          const hasAllSharedQ = sharedDB.questions.every(q => db.questions.some(x => x.id === q.id));
+          const isNewVersion = lastStamp !== versionStamp;
+
+          if (isOnlyBuiltInSampleDB(db)) {
+            db = sharedDB;
+            saveDB();
+            setSharedSyncStamp(versionStamp);
+            if (!options.silent) showToast(`Banco compartilhado carregado: ${sharedDB.questions.length} questões.`);
+          } else if (options.force || isNewVersion || !hasAllSharedQ) {
+            const stats = mergeSharedBankIntoDB(sharedDB, Boolean(options.force || isNewVersion));
+            saveDB();
+            setSharedSyncStamp(versionStamp);
+            if (!options.silent) {
+              const parts = [];
+              if (stats.addedQ) parts.push(`${stats.addedQ} novas`);
+              if (stats.updatedQ) parts.push(`${stats.updatedQ} atualizadas`);
+              showToast(parts.length
+                ? `Banco compartilhado sincronizado (${parts.join(', ')}).`
+                : `Banco compartilhado já está atualizado (${sharedDB.questions.length} questões).`);
+            }
+          }
+          renderExamTab();
+          renderQuestionsList();
+          renderSchoolsList();
+          renderTemplatesList();
+          updateBackupStatus();
+          return true;
+        } catch (err) {
+          if (!options.silent) {
+            showToast('Não foi possível acessar o banco compartilhado (modo offline).');
+          }
+          return false;
+        }
+      }
+
       async function initStorage() {
         try {
           idbInstance = await openIndexedDB(1800);
@@ -2459,6 +2666,7 @@
         }
         renderExamTab();
         updateBackupStatus();
+        await syncSharedBank({ force: false, silent: true });
       }
 
       /* ======================================================================
@@ -2773,6 +2981,15 @@
           });
         } else {
           $('db-storage-estimate').textContent = `Tamanho estimado do banco: ~${approxKb} KB.`;
+        }
+        const sharedEl = $('db-shared-status');
+        if (sharedEl) {
+          if (sharedBankInfo.loaded) {
+            const dt = sharedBankInfo.exportedAt ? new Date(sharedBankInfo.exportedAt).toLocaleDateString('pt-BR') : '';
+            sharedEl.textContent = `Banco compartilhado ativo: ${sharedBankInfo.count} questões disponíveis${dt ? ` (atualizado em ${dt})` : ''}.`;
+          } else {
+            sharedEl.textContent = 'Banco compartilhado: aguardando sincronização ou em modo offline.';
+          }
         }
       }
 
@@ -3344,14 +3561,22 @@
           else if (action === 'clear-logo') {
             $('sc-logo-' + btn.dataset.side).value = '';
             updateSchoolLogoPreviews();
+          } else if (action === 'sync-shared-bank') {
+            syncSharedBank({ force: true, silent: false });
           } else if (action === 'export-db') {
             downloadJSON(`backup-provas-${new Date().toISOString().slice(0, 10)}.json`, db);
             showToast('Backup exportado.');
           } else if (action === 'import-db-trigger') $('import-db-file').click();
           else if (action === 'reset-db') {
-            askConfirm('Restaurar padrões', 'Isso substituirá escolas, modelos e questões pelos dados de exemplo. Continuar?', () => {
-              db = createDefaultDB();
-              saveDB(); renderExamTab(); updateBackupStatus(); showToast('Dados padrão restaurados.');
+            askConfirm('Restaurar banco padrão', 'Isso substituirá escolas, modelos e questões pelo banco compartilhado padrão da plataforma. Continuar?', () => {
+              db = cachedSharedBankRaw ? normalizeDBData(cachedSharedBankRaw) : createDefaultDB();
+              saveDB();
+              renderExamTab();
+              renderQuestionsList();
+              renderSchoolsList();
+              renderTemplatesList();
+              updateBackupStatus();
+              showToast('Banco padrão restaurado.');
             });
           }
         });
