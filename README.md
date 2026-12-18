@@ -8,6 +8,7 @@ Coleção organizada de páginas HTML, jogos, ferramentas offline e experimentos
 
 | Categoria | Projeto | Pasta | Link direto |
 | :--- | :--- | :--- | :--- |
+| **Jogo** | Trilha no Pântano — Números Inteiros | `jogos/trilha-no-pantano/` | [Abrir jogo](https://sirjuliosouza.github.io/aleatoriedades/jogos/trilha-no-pantano/) |
 | **Ferramenta** | Gerador de Provas Offline (LaTeX & IndexedDB) | `ferramentas/gerador-de-provas/` | [Abrir ferramenta](https://sirjuliosouza.github.io/aleatoriedades/ferramentas/gerador-de-provas/) |
 | **Projeto 3D** | Casinha Antirruído 5 Camadas 3D | `projetos/casinha-antirruido-3d/` | [Abrir visualizador](https://sirjuliosouza.github.io/aleatoriedades/projetos/casinha-antirruido-3d/) |
 
@@ -19,6 +20,8 @@ aleatoriedades/
 ├── styles.css                           # Estilos da página inicial
 ├── README.md                            # Documentação e índice das páginas
 ├── .nojekyll                            # Publicação estática direta no GitHub Pages
+├── jogos/
+│   └── trilha-no-pantano/index.html
 ├── ferramentas/
 │   └── gerador-de-provas/index.html
 └── projetos/
