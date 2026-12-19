@@ -2251,7 +2251,6 @@
         <div class="card-action-btns">
           <button id="card-apply-btn" class="btn-primary" type="button" style="width:100%;">Aplicar Agora</button>
           <button id="card-hold-btn" class="btn-ghost" type="button" style="width:100%;justify-content:center;display:none;">🎒 Guardar na Mão (Usar Depois)</button>
-          <button id="card-discard-btn" class="btn-ghost" type="button" style="width:100%;justify-content:center;display:none;">🗑️ Descartar Carta</button>
         </div>
       </div>
     </div>
@@ -2433,10 +2432,10 @@
         { id: 'shiny_die', title: 'Dado Brilhante', quote: 'Você encontrou um dado. Jogue novamente.', accent: '#d97706', frameColor: '#fde047', effectType: 'extra_turn', delta: 0, tone: 'extra', holdable: true, badge: 'Turno Extra Imediato!' },
         { id: 'broken_bridge', title: 'Ponte Quebrada', quote: 'Você caiu da ponte. Fique 1 rodada sem jogar.', accent: '#1d4ed8', frameColor: '#93c5fd', effectType: 'skip_turn', delta: 0, tone: 'bad', holdable: false, badge: 'Fica 1 rodada sem jogar' },
         { id: 'amulet', title: 'Amuleto do Pântano', quote: 'Um amuleto mágico brilha na névoa! Ganhe +1 chance de rerrolar um dos dados.', accent: '#0f766e', frameColor: '#5eead4', effectType: 'amulet', delta: 0, tone: 'good', holdable: false, badge: '+1 Amuleto (Rerrolar Dado)' },
-        { id: 'vine_swap', title: 'Cipó Troca-Troca', quote: 'Cipós mágicos descem das árvores e trocam você e um adversário de lugar no ar!', accent: '#15803d', frameColor: '#facc15', effectType: 'swap_target', delta: 0, tone: 'rare', rare: true, needsTarget: true, holdable: false, badge: '✨ RARA · Troca de Lugar nos Cipós!' },
-        { id: 'water_mirror', title: 'Espelho das Águas', quote: 'O reflexo do pântano inverte o sinal da posição de um adversário (ex.: +18 vira −18)!', accent: '#0369a1', frameColor: '#38bdf8', effectType: 'mirror_target', delta: 0, tone: 'rare', rare: true, needsTarget: true, holdable: false, badge: '✨ RARA · Inverte o Sinal (× −1)!' },
-        { id: 'current_push', title: 'Correnteza do Pântano', quote: 'Uma correnteza forte arrasta o adversário escolhido 4 casas para trás!', accent: '#1d4ed8', frameColor: '#60a5fa', effectType: 'push_target', delta: -4, tone: 'rare', rare: true, needsTarget: true, holdable: false, badge: '✨ RARA · Rival Recua 4 Casas!' },
-        { id: 'gator_bait', title: 'Isca de Jacaré', quote: 'Você joga uma isca perto da ponte do rival! Ele fica 1 rodada sem jogar.', accent: '#b45309', frameColor: '#fbbf24', effectType: 'trap_target', delta: 0, tone: 'rare', rare: true, needsTarget: true, holdable: false, badge: '✨ RARA · Rival Perde 1 Rodada!' }
+        { id: 'vine_swap', title: 'Cipó Troca-Troca', quote: 'Cipós mágicos descem das árvores e trocam você e um adversário de lugar no ar!', accent: '#15803d', frameColor: '#facc15', effectType: 'swap_target', delta: 0, tone: 'rare', rare: true, needsTarget: true, holdable: true, badge: '✨ RARA · Troca de Lugar nos Cipós!' },
+        { id: 'water_mirror', title: 'Espelho das Águas', quote: 'O reflexo do pântano inverte o sinal da posição de um adversário (ex.: +18 vira −18)!', accent: '#0369a1', frameColor: '#38bdf8', effectType: 'mirror_target', delta: 0, tone: 'rare', rare: true, needsTarget: true, holdable: true, badge: '✨ RARA · Inverte o Sinal (× −1)!' },
+        { id: 'current_push', title: 'Correnteza do Pântano', quote: 'Uma correnteza forte arrasta o adversário escolhido 4 casas para trás!', accent: '#1d4ed8', frameColor: '#60a5fa', effectType: 'push_target', delta: -4, tone: 'rare', rare: true, needsTarget: true, holdable: true, badge: '✨ RARA · Rival Recua 4 Casas!' },
+        { id: 'gator_bait', title: 'Isca de Jacaré', quote: 'Você joga uma isca perto da ponte do rival! Ele fica 1 rodada sem jogar.', accent: '#b45309', frameColor: '#fbbf24', effectType: 'trap_target', delta: 0, tone: 'rare', rare: true, needsTarget: true, holdable: true, badge: '✨ RARA · Rival Perde 1 Rodada!' }
       ];
 
       function getCardById(id) { return CARD_TYPES.find(c => c.id === id) || CARD_TYPES[0]; }
@@ -6211,7 +6210,7 @@
         tactBar.innerHTML = pills.join('');
 
         // Held Card Button
-        if (state.tacticalMode && p.heldCardId && state.phase === 'ready' && myTurn) {
+        if (p.heldCardId && state.phase === 'ready' && myTurn) {
           const hc = getCardById(p.heldCardId);
           document.getElementById('held-card-label').innerHTML = `${UI_ICONS.backpack} Usar Carta: ${escapeHtml(hc.title)} (${escapeHtml(hc.badge)})`;
           heldBtn.classList.add('visible');
@@ -6861,16 +6860,7 @@
         return [...targets].sort((a, b) => (b.pos - a.pos) || ((a.shield ? 1 : 0) - (b.shield ? 1 : 0)))[0];
       }
 
-      async function triggerSpecialCard(player, preDrawnCard = null, isRemote = false) {
-        const myCardToken = ++state.cardAnimToken;
-        state.phase = 'card';
-        updateActiveBanner();
-
-        const card = preDrawnCard || drawCardFromDeck();
-        const defaultTarget = card.needsTarget ? pickDefaultTarget(player) : null;
-        state.pendingCard = { player, card, targetId: defaultTarget ? defaultTarget.id : null };
-        player.cardsDrawn += 1;
-
+      function populateCardModal(player, card, canControl, fromHand = false) {
         const innerFrame = document.getElementById('card-inner-frame');
         const kickerEl = document.getElementById('card-kicker');
         innerFrame.style.borderColor = card.frameColor;
@@ -6892,8 +6882,6 @@
 
         const applyBtn = document.getElementById('card-apply-btn');
         const holdBtn = document.getElementById('card-hold-btn');
-        const discardBtn = document.getElementById('card-discard-btn');
-        const canControl = isLocalTurn() && !isRemote;
 
         // Target picker para cartas que afetam outro competidor (ou autoalvo no Espelho das Águas)
         const pickerEl = document.getElementById('card-target-picker');
@@ -6912,7 +6900,7 @@
               const isSelf = t.id === player.id;
               const btn = document.createElement('button');
               btn.type = 'button';
-              btn.className = `target-chip-btn${state.pendingCard.targetId === t.id ? ' selected' : ''}`;
+              btn.className = `target-chip-btn${state.pendingCard?.targetId === t.id ? ' selected' : ''}`;
               btn.disabled = !canControl;
               const labelName = isSelf ? 'Você' : escapeHtml(t.name);
               btn.innerHTML = `<span class="target-chip-dot" style="background:${t.fill}"></span><span>${labelName} (${formatSigned(t.pos)})${(!isSelf && t.shield) ? ' 🛡️' : ''}</span>`;
@@ -6935,11 +6923,28 @@
           ? (player.isBot ? 'Aplicando carta do Bot...' : `Aguardando ${player.name}...`)
           : (card.tone === 'bad' && player.shield ? '🛡️ Ativar Escudo (Anular!)' : 'Aplicar Agora');
 
-        const canHold = canControl && state.tacticalMode && card.holdable && !player.heldCardId;
-        holdBtn.style.display = canHold ? 'inline-flex' : 'none';
-        if (discardBtn) {
-          discardBtn.style.display = (canControl && card.needsTarget) ? 'inline-flex' : 'none';
+        if (fromHand) {
+          holdBtn.textContent = '↩️ Manter na Mão';
+          holdBtn.style.display = canControl ? 'inline-flex' : 'none';
+        } else {
+          const canHold = canControl && card.holdable && (state.tacticalMode || card.needsTarget) && (!player.heldCardId || card.needsTarget);
+          holdBtn.textContent = player.heldCardId ? '🎒 Guardar na Mão (Substituir Carta)' : '🎒 Guardar na Mão (Usar Depois)';
+          holdBtn.style.display = canHold ? 'inline-flex' : 'none';
         }
+      }
+
+      async function triggerSpecialCard(player, preDrawnCard = null, isRemote = false) {
+        const myCardToken = ++state.cardAnimToken;
+        state.phase = 'card';
+        updateActiveBanner();
+
+        const card = preDrawnCard || drawCardFromDeck();
+        const defaultTarget = card.needsTarget ? pickDefaultTarget(player) : null;
+        state.pendingCard = { player, card, targetId: defaultTarget ? defaultTarget.id : null, fromHand: false };
+        player.cardsDrawn += 1;
+
+        const canControl = isLocalTurn() && !isRemote;
+        populateCardModal(player, card, canControl, false);
 
         await animateCardDrawFromDeck(card, player, myCardToken);
         // Guard against zombie modal: if card was already held/applied or match restarted, NEVER open modal!
@@ -6995,19 +7000,38 @@
         if (trackLocal) beginLocalAction();
         try {
           const myGen = state.matchGeneration;
-          const { player, card, targetId: localTargetId } = state.pendingCard;
+          const { player, card, targetId: localTargetId, fromHand = false } = state.pendingCard;
           const chosenTargetId = (typeof remoteTargetId === 'number') ? remoteTargetId : localTargetId;
           state.pendingCard = null;
           // Immediately invalidate card animation token & transition out of 'card' BEFORE any await! (Fix #2)
           state.cardAnimToken += 1;
+
+          document.getElementById('modal-card').classList.remove('open');
+          hideCardFlightLayer();
+
+          // Carta guardada sendo ativada da mão: permite cancelar (Manter na Mão) ou aplicar mantendo o turno!
+          if (fromHand) {
+            if (mode === 'hold') {
+              state.phase = 'ready';
+              updateActiveBanner();
+              return true;
+            }
+            state.phase = 'card_resolving';
+            player.heldCardId = null;
+            if (!isRemote && state.online.active) {
+              OnlineNet.send({ type: 'USE_HELD_CARD', cardId: card.id, targetId: chosenTargetId, turn: state.currentTurn, round: state.round });
+            }
+            addLog(`🎒 <strong>${escapeHtml(player.name)}</strong> ativou a carta guardada: <strong>${card.title}</strong>!`, '#d97706');
+            showToast(`🎒 ${player.name} ativou ${card.title}!`);
+            await executeCardEffect(player, card, true, isRemote, chosenTargetId);
+            return true;
+          }
+
           state.phase = 'card_resolving';
 
           if (!isRemote && state.online.active) {
             OnlineNet.send({ type: 'CARD_ACTION', mode, targetId: chosenTargetId, turn: state.currentTurn, round: state.round });
           }
-
-          document.getElementById('modal-card').classList.remove('open');
-          hideCardFlightLayer();
 
           if (mode === 'hold') {
             player.heldCardId = card.id;
@@ -7050,22 +7074,33 @@
         }
       }
 
-      async function useHeldCard(isRemote = false) {
+      async function useHeldCard(isRemote = false, remoteTargetId = null) {
         if (state.phase !== 'ready') return false;
         const player = state.players[state.currentTurn];
         if (!player || !player.heldCardId) return false;
         if (!isRemote && (!isLocalTurn() || state.localBusy > 0)) return false;
 
+        const card = getCardById(player.heldCardId);
+        // Se for carta de ação com alvo usada localmente, abre o modal para escolher o alvo antes de disparar
+        if (!isRemote && card.needsTarget) {
+          const defaultTarget = pickDefaultTarget(player);
+          state.phase = 'card';
+          state.pendingCard = { player, card, targetId: defaultTarget ? defaultTarget.id : null, fromHand: true };
+          updateActiveBanner();
+          populateCardModal(player, card, true, true);
+          document.getElementById('modal-card').classList.add('open');
+          return true;
+        }
+
         const trackLocal = !isRemote;
         if (trackLocal) beginLocalAction();
         try {
-          const card = getCardById(player.heldCardId);
           player.heldCardId = null;
-          if (!isRemote && state.online.active) OnlineNet.send({ type: 'USE_HELD_CARD', cardId: card.id, turn: state.currentTurn, round: state.round });
+          if (!isRemote && state.online.active) OnlineNet.send({ type: 'USE_HELD_CARD', cardId: card.id, targetId: remoteTargetId, turn: state.currentTurn, round: state.round });
 
           addLog(`🎒 <strong>${escapeHtml(player.name)}</strong> ativou a carta guardada: <strong>${card.title}</strong>!`, '#d97706');
           showToast(`🎒 ${player.name} ativou ${card.title}!`);
-          await executeCardEffect(player, card, true, isRemote);
+          await executeCardEffect(player, card, true, isRemote, remoteTargetId);
           return true;
         } finally {
           if (trackLocal) endLocalAction();
@@ -7161,13 +7196,29 @@
           if (myGen !== state.matchGeneration) return;
           await advanceTurn();
         } else if (card.needsTarget) {
+          const finishTargetCard = async (delayMs = 240) => {
+            if (fromHand) {
+              state.pendingRoll = null;
+              state.pendingCard = null;
+              state.phase = 'ready';
+              state.stateSeq += 1;
+              persistOnlineSnapshot();
+              broadcastHostTurnSync();
+              updateActiveBanner();
+              updateScoreboard();
+              layoutAllPawnsImmediate();
+              return;
+            }
+            await wait(delayMs);
+            if (myGen !== state.matchGeneration) return;
+            await advanceTurn();
+          };
+
           const target = (card.effectType === 'mirror_target' && targetId === player.id)
             ? player
             : ((typeof targetId === 'number' ? state.players.find(p => p.id === targetId && !p.eliminated) : null) || pickDefaultTarget(player));
           if (!target) {
-            await wait(240);
-            if (myGen !== state.matchGeneration) return;
-            await advanceTurn();
+            await finishTargetCard(240);
             return;
           }
 
@@ -7179,9 +7230,7 @@
             showToast(`🛡️ Escudo de ${target.name} bloqueou ${card.title}!`);
             spawnBoardFloatText(target.pos, '🛡️ Bloqueou!', '#15803d');
             updateScoreboard();
-            await wait(480);
-            if (myGen !== state.matchGeneration) return;
-            await advanceTurn();
+            await finishTargetCard(480);
             return;
           }
 
@@ -7196,9 +7245,7 @@
             `;
             await animateVineSwap(player, target);
             if (myGen !== state.matchGeneration) return;
-            await wait(240);
-            if (myGen !== state.matchGeneration) return;
-            await advanceTurn();
+            await finishTargetCard(240);
           } else if (card.effectType === 'mirror_target') {
             const oldPos = target.pos;
             const rawMirrored = -oldPos;
@@ -7211,9 +7258,7 @@
             `;
             await animateWaterMirrorFlip(target, newPos);
             if (myGen !== state.matchGeneration) return;
-            await wait(260);
-            if (myGen !== state.matchGeneration) return;
-            await advanceTurn();
+            await finishTargetCard(260);
           } else if (card.effectType === 'push_target') {
             const oldPos = target.pos;
             const delta = card.delta || -4;
@@ -7226,11 +7271,9 @@
             `;
             await animatePlayerMovement(target, delta);
             if (myGen !== state.matchGeneration) return;
-            if (await checkEndConditionsAfterMove(target, isRemote, false)) return;
+            if (await checkEndConditionsAfterMove(target, isRemote, fromHand)) return;
             if (myGen !== state.matchGeneration) return;
-            await wait(240);
-            if (myGen !== state.matchGeneration) return;
-            await advanceTurn();
+            await finishTargetCard(240);
           } else if (card.effectType === 'trap_target') {
             target.skipTurns = (target.skipTurns || 0) + 1;
             Sound.cardBad();
@@ -7238,9 +7281,7 @@
             showToast(`🐊 ${target.name} caiu na Isca de Jacaré e perderá 1 rodada!`);
             spawnBoardFloatText(target.pos, '🐊 1 rodada!', '#b45309');
             updateScoreboard();
-            await wait(420);
-            if (myGen !== state.matchGeneration) return;
-            await advanceTurn();
+            await finishTargetCard(420);
           }
         }
       }
@@ -7657,7 +7698,7 @@
             break;
           }
           case 'USE_HELD_CARD': {
-            const ok = await useHeldCard(true);
+            const ok = await useHeldCard(true, typeof msg.targetId === 'number' ? msg.targetId : null);
             if (!ok) requestHostSyncIfNeeded();
             break;
           }
@@ -8341,7 +8382,6 @@
         document.getElementById('btn-confirm-move').addEventListener('click', () => confirmRollWithoutReroll(false));
         document.getElementById('card-apply-btn').addEventListener('click', () => applyPendingCard('apply', false));
         document.getElementById('card-hold-btn').addEventListener('click', () => applyPendingCard('hold', false));
-        document.getElementById('card-discard-btn').addEventListener('click', () => applyPendingCard('discard', false));
         document.getElementById('held-card-btn').addEventListener('click', () => useHeldCard(false));
         document.getElementById('guardian-submit').addEventListener('click', () => { if (pendingGuardianResolve) pendingGuardianResolve(); });
         document.getElementById('guardian-answer').addEventListener('keydown', e => { if (e.key === 'Enter' && pendingGuardianResolve) pendingGuardianResolve(); });
