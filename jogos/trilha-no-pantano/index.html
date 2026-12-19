@@ -2304,7 +2304,7 @@
           <ul>
             <li><strong>Amuleto 1×:</strong> rerrole 1 dos dois dados uma vez por partida para virar uma jogada!</li>
             <li><strong>Guardar Carta:</strong> guarde até 1 carta positiva na mão para usar antes de rolar em um turno futuro.</li>
-            <li><strong>Recompensa da Conta:</strong> acertou uma conta de resultado positivo? Ganha <strong>+1 casa</strong>. Acertou uma conta negativa? O prejuízo cai <strong>pela metade</strong> (arredondando a seu favor: −5 vira −2).</li>
+            <li><strong>Recompensa da Conta (de 1ª):</strong> acertou <strong>de primeira</strong> uma conta positiva? Ganha <strong>+1 casa</strong>. Acertou <strong>de primeira</strong> uma conta negativa? O prejuízo cai <strong>pela metade</strong> (arredondando a seu favor: −5 vira −2). Se errar primeiro, não há bônus.</li>
             <li><strong>Combo de 3 Acertos:</strong> no Desafio Matemático, 3 acertos seguidos de 1ª dão <strong>+1 casa bônus</strong> e um <strong>Escudo 🛡️</strong> contra o próximo Jacaré ou Ponte Quebrada!</li>
             <li><strong>Cipó de Resgate:</strong> abaixo de <code>-18</code>, acertar o desafio de 1ª rende <code>+1</code> casa extra de recuperação.</li>
             <li><strong>Portão da Vitória:</strong> no Desafio, chegar à VITÓRIA com precisão abaixo de 70% ativa 1 conta final do Guardião da Ponte.</li>
@@ -2409,7 +2409,8 @@
         { id: 'snake', title: 'Cobra na Ponte', quote: 'Aparece uma cobra. Pule 2 casas para se salvar.', accent: '#9a3412', frameColor: '#fcd34d', effectType: 'move', delta: 2, tone: 'good', holdable: true, badge: '+2 casas → Vitória' },
         { id: 'gator', title: 'Jacaré à Espreita', quote: 'O jacaré está a caminho. Volte duas casas.', accent: '#166534', frameColor: '#fca5a5', effectType: 'move', delta: -2, tone: 'bad', holdable: false, badge: '-2 casas → Derrota' },
         { id: 'shiny_die', title: 'Dado Brilhante', quote: 'Você encontrou um dado. Jogue novamente.', accent: '#d97706', frameColor: '#fde047', effectType: 'extra_turn', delta: 0, tone: 'extra', holdable: true, badge: 'Turno Extra Imediato!' },
-        { id: 'broken_bridge', title: 'Ponte Quebrada', quote: 'Você caiu da ponte. Fique 1 rodada sem jogar.', accent: '#1d4ed8', frameColor: '#93c5fd', effectType: 'skip_turn', delta: 0, tone: 'bad', holdable: false, badge: 'Fica 1 rodada sem jogar' }
+        { id: 'broken_bridge', title: 'Ponte Quebrada', quote: 'Você caiu da ponte. Fique 1 rodada sem jogar.', accent: '#1d4ed8', frameColor: '#93c5fd', effectType: 'skip_turn', delta: 0, tone: 'bad', holdable: false, badge: 'Fica 1 rodada sem jogar' },
+        { id: 'amulet', title: 'Amuleto do Pântano', quote: 'Um amuleto mágico brilha na névoa! Ganhe +1 chance de rerrolar um dos dados.', accent: '#0f766e', frameColor: '#5eead4', effectType: 'amulet', delta: 0, tone: 'good', holdable: false, badge: '+1 Amuleto (Rerrolar Dado)' }
       ];
 
       function getCardById(id) { return CARD_TYPES.find(c => c.id === id) || CARD_TYPES[0]; }
@@ -2681,6 +2682,32 @@
               <polygon points="154,24 174,46 212,40 192,72 214,104 170,98 144,116 128,88 90,96 114,66 100,36 136,46" fill="#0d4fa8" stroke="#451a03" stroke-width="3" stroke-linejoin="round"/>
               <ellipse cx="152" cy="70" rx="28" ry="14" fill="none" stroke="#bae6fd" stroke-width="2.2" opacity="0.75"/>
               <text x="142" y="182" text-anchor="middle" fill="#451a03" stroke="#fef3c7" stroke-width="3" paint-order="stroke" font-size="44" font-weight="900" class="svg-display">25</text>
+            </svg>`;
+          case 'amulet':
+            return `<svg viewBox="0 0 280 210" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <radialGradient id="amBg" cx="50%" cy="46%" r="68%"><stop offset="0%" stop-color="#99f6e4"/><stop offset="48%" stop-color="#0f766e"/><stop offset="100%" stop-color="#042f2e"/></radialGradient>
+                <linearGradient id="amGold" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#fef08a"/><stop offset="50%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#92400e"/></linearGradient>
+                <radialGradient id="amGem" cx="38%" cy="32%" r="65%"><stop offset="0%" stop-color="#ccfbf1"/><stop offset="45%" stop-color="#14b8a6"/><stop offset="100%" stop-color="#064e3b"/></radialGradient>
+              </defs>
+              <rect width="280" height="210" fill="url(#amBg)"/>
+              <g fill="#fef08a" opacity="0.22"><polygon points="140,115 124,0 156,0"/><polygon points="140,115 232,0 272,0"/><polygon points="140,115 280,96 280,134"/><polygon points="140,115 0,134 0,96"/><polygon points="140,115 8,0 48,0"/></g>
+              <path d="M98,0 Q118,54 140,68 Q162,54 182,0" fill="none" stroke="#d97706" stroke-width="5" stroke-linecap="round"/>
+              <path d="M98,0 Q118,54 140,68 Q162,54 182,0" fill="none" stroke="#fef08a" stroke-width="1.6" stroke-dasharray="5 5"/>
+              <circle cx="140" cy="118" r="56" fill="#042f2e" opacity="0.35" transform="translate(3,6)"/>
+              <circle cx="140" cy="118" r="54" fill="url(#amGold)" stroke="#451a03" stroke-width="3"/>
+              <circle cx="140" cy="118" r="44" fill="#134e4a" stroke="#fef08a" stroke-width="2" stroke-dasharray="6 4"/>
+              <polygon points="140,80 174,118 140,156 106,118" fill="url(#amGem)" stroke="#fef08a" stroke-width="2.4" stroke-linejoin="round"/>
+              <g transform="translate(140,118)">
+                <rect x="-13" y="-13" width="26" height="26" rx="5" fill="#fefce8" stroke="#0f766e" stroke-width="2"/>
+                <circle cx="-6" cy="-6" r="2.4" fill="#0f766e"/><circle cx="6" cy="6" r="2.4" fill="#0f766e"/>
+                <circle cx="0" cy="0" r="2.6" fill="#d97706"/>
+                <circle cx="6" cy="-6" r="2.4" fill="#0f766e"/><circle cx="-6" cy="6" r="2.4" fill="#0f766e"/>
+              </g>
+              <path d="M74,78 A68,68 0 0 1 114,52" fill="none" stroke="#fef08a" stroke-width="3" stroke-linecap="round" opacity="0.85"/>
+              <polygon points="116,52 106,46 108,58" fill="#fef08a"/>
+              <path d="M206,158 A68,68 0 0 1 166,184" fill="none" stroke="#fef08a" stroke-width="3" stroke-linecap="round" opacity="0.85"/>
+              <polygon points="164,184 174,190 172,178" fill="#fef08a"/>
             </svg>`;
           default: return '';
         }
@@ -5292,6 +5319,7 @@
           const a = state.players[i], b = snap.players[i];
           if (a.pos !== b.pos || a.eliminated !== b.eliminated || a.skipTurns !== b.skipTurns ||
               a.heldCardId !== b.heldCardId || a.shield !== b.shield || a.amuletUsed !== b.amuletUsed ||
+              (a.amulets || 0) !== (b.amulets || 0) ||
               a.queuedExtraTurn !== b.queuedExtraTurn || a.won !== b.won || a.hearts !== b.hearts) {
             return false;
           }
@@ -5322,7 +5350,12 @@
         state.noElimination = Boolean(snap.noElimination);
         state.tacticalMode = Boolean(snap.tacticalMode);
         state.deck = Array.isArray(snap.deck) ? [...snap.deck] : buildDeckIds();
-        state.players = snap.players.map(p => ({ queuedExtraTurn: false, ...p }));
+        state.players = snap.players.map(p => {
+          const amulets = typeof p.amulets === 'number'
+            ? p.amulets
+            : (state.tacticalMode && !p.amuletUsed ? 1 : 0);
+          return { queuedExtraTurn: false, ...p, amulets, amuletUsed: amulets <= 0 };
+        });
         state.currentTurn = snap.currentTurn || 0;
         state.round = snap.round || 1;
         state.phase = snap.phase === 'gameover' ? 'gameover' : 'ready';
@@ -5889,7 +5922,7 @@
         }
         if (p.shield) pills.push(`<span class="stat-pill shield">${UI_ICONS.shield} Escudo</span>`);
         if (p.queuedExtraTurn) pills.push(`<span class="stat-pill amulet">${UI_ICONS.extraTurn} Turno Extra</span>`);
-        if (state.tacticalMode && !p.amuletUsed) pills.push(`<span class="stat-pill amulet">${UI_ICONS.amulet} Amuleto 1×</span>`);
+        if ((p.amulets || 0) > 0) pills.push(`<span class="stat-pill amulet">${UI_ICONS.amulet} Amuleto ${p.amulets}×</span>`);
         tactBar.innerHTML = pills.join('');
 
         // Held Card Button
@@ -6025,13 +6058,13 @@
           await simulate3DDiceDropInRaft(faceIdx1, faceIdx2, d1, d2, spec.sides);
           if (state.phase !== 'rolling') return true;
 
-          // Tactical Amulet 1x Reroll Opportunity (for local human who still has their amulet!)
-          if (state.tacticalMode && !player.amuletUsed && !player.isBot && !remotePayload && isLocalTurn()) {
+          // Amulet Reroll Opportunity (for local human who has at least 1 amulet charge!)
+          if ((player.amulets || 0) > 0 && !player.isBot && !remotePayload && isLocalTurn()) {
             openAmuletChoice(d1, d2);
             return true;
           }
           // In Online mode, wait if it's remote player's turn and they still have amulet (they'll send CONFIRM_ROLL or REROLL!)
-          if (state.online.active && state.tacticalMode && !player.amuletUsed && remotePayload) {
+          if (state.online.active && (player.amulets || 0) > 0 && remotePayload) {
             state.phase = 'reroll_choice';
             updateActiveBanner();
             document.getElementById('calc-box').innerHTML = `<div class="calc-placeholder">${escapeHtml(player.name)} decidindo se usa o Amuleto...</div>`;
@@ -6048,6 +6081,8 @@
       function openAmuletChoice(d1, d2) {
         state.phase = 'reroll_choice';
         updateActiveBanner();
+        const p = state.players[state.currentTurn];
+        const charges = p?.amulets || 1;
         document.getElementById('btn-reroll-1').textContent = `🎲 Rerrolar D1 (${formatSignedMath(d1)})`;
         document.getElementById('btn-reroll-2').textContent = `🎲 Rerrolar D2 (${formatSignedMath(d2)})`;
         const sum = d1 + d2;
@@ -6056,12 +6091,11 @@
           : `✔ Confirmar (${formatSignedMath(sum)})`;
         document.getElementById('reroll-box').classList.add('active');
         if (!state.challengeMode) {
-          const p = state.players[state.currentTurn];
-          showCalculationBox(d1, d2, sum, p.pos, Math.max(MIN_POS, Math.min(MAX_POS, p.pos + sum)), 'Amuleto pronto!');
+          showCalculationBox(d1, d2, sum, p.pos, Math.max(MIN_POS, Math.min(MAX_POS, p.pos + sum)), `Amuleto pronto (${charges}×)!`);
         } else {
           document.getElementById('calc-box').innerHTML = `
             <div class="calc-equation">${numChipHtml(d1)} <span>+</span> ${numChipHtml(d2)} <span>=</span> <span class="num-chip zero">?</span></div>
-            <div class="calc-detail">Você pode usar seu Amuleto (1×) para rerrolar um dos dados!</div>
+            <div class="calc-detail">Você pode usar seu Amuleto (${charges}×) para rerrolar um dos dados!</div>
           `;
         }
       }
@@ -6075,7 +6109,8 @@
           const player = state.players[state.currentTurn];
           const spec = getCurrentDiceSpec();
           document.getElementById('reroll-box').classList.remove('active');
-          player.amuletUsed = true;
+          player.amulets = Math.max(0, (player.amulets || 0) - 1);
+          player.amuletUsed = player.amulets <= 0;
 
           let newIdx;
           if (remoteNewIdx !== null) {
@@ -6193,16 +6228,16 @@
 
                 player.totalChallenges += 1;
                 let bonusDelta = 0;
-                // Recompensa por acertar a conta: positiva +1; negativa tem o prejuízo cortado pela metade (arredonda a favor do jogador)
-                if (sum > 0) {
-                  bonusDelta += 1;
-                  addLog(`✅ <strong>${escapeHtml(player.name)}</strong> acertou a conta positiva: <strong>+1 casa</strong>!`, '#15803d');
-                } else if (sum < 0) {
-                  const halvedLoss = Math.floor(Math.abs(sum) / 2);
-                  bonusDelta += Math.abs(sum) - halvedLoss;
-                  addLog(`🛡️ <strong>${escapeHtml(player.name)}</strong> acertou a conta negativa: prejuízo de ${formatSignedMath(sum)} reduzido para <strong>${formatSignedMath(-halvedLoss)}</strong>.`, '#15803d');
-                }
                 if (!hadMistake) {
+                  // Recompensa por acertar de 1ª: positiva +1; negativa tem o prejuízo cortado pela metade (arredonda a favor do jogador)
+                  if (sum > 0) {
+                    bonusDelta += 1;
+                    addLog(`✅ <strong>${escapeHtml(player.name)}</strong> acertou de 1ª a conta positiva: <strong>+1 casa</strong>!`, '#15803d');
+                  } else if (sum < 0) {
+                    const halvedLoss = Math.floor(Math.abs(sum) / 2);
+                    bonusDelta += Math.abs(sum) - halvedLoss;
+                    addLog(`🛡️ <strong>${escapeHtml(player.name)}</strong> acertou de 1ª a conta negativa: prejuízo de ${formatSignedMath(sum)} reduzido para <strong>${formatSignedMath(-halvedLoss)}</strong>.`, '#15803d');
+                  }
                   player.correctFirst += 1;
                   player.streak += 1;
                   // Combo of 3 consecutive first-try hits: +1 bonus & Crocodile Shield!
@@ -6287,9 +6322,21 @@
         if (state.noElimination) {
           player.falls += 1;
           player.hearts = 3;
-          addLog(`🚣 <strong>${escapeHtml(player.name)}</strong> zerou os corações e o barquinho de resgate trouxe de volta à casa <strong>0 (INÍCIO)</strong> (-3 pts)!`, '#0284c7');
-          showToast(`🚣 Sem corações! O barquinho levou ${player.name} ao INÍCIO (0) com 3 ❤️.`);
-          await animateRescueBoatToZero(player);
+          if (player.pos > 0) {
+            addLog(`🚣 <strong>${escapeHtml(player.name)}</strong> zerou os corações no lado positivo e o barquinho trouxe de volta à casa <strong>0 (INÍCIO)</strong> (-3 pts)!`, '#0284c7');
+            showToast(`💔 Sem corações! O barquinho levou ${player.name} de volta ao INÍCIO (0) com 3 ❤️.`);
+            await animateRescueBoatToZero(player);
+          } else {
+            const targetNeg = Math.max(MIN_POS + 1, player.pos - 4);
+            const deltaBack = targetNeg - player.pos;
+            addLog(`💔 <strong>${escapeHtml(player.name)}</strong> zerou os corações no lado negativo e recuou para <strong>${formatSigned(targetNeg)}</strong> (-3 pts, 3 ❤️ restaurados)!`, '#dc2626');
+            showToast(`💔 Sem corações! ${player.name} recuou ${Math.abs(deltaBack)} casa${Math.abs(deltaBack) === 1 ? '' : 's'} e recuperou 3 ❤️.`);
+            if (deltaBack < 0) {
+              await animatePlayerMovement(player, deltaBack);
+            }
+            updateNumberLineMarkers();
+            updateScoreboard();
+          }
           if (myGen !== state.matchGeneration) return;
           await wait(320);
           if (myGen !== state.matchGeneration) return;
@@ -6660,6 +6707,18 @@
           player.skipTurns = 1;
           addLog(`🪵 <strong>${escapeHtml(player.name)}</strong> caiu da ponte e ficará 1 rodada sem jogar.`, '#1d4ed8');
           showToast(`🪵 ${player.name} ficará 1 rodada sem jogar!`);
+          updateScoreboard();
+          await wait(380);
+          if (myGen !== state.matchGeneration) return;
+          await advanceTurn();
+        } else if (card.effectType === 'amulet') {
+          player.amulets = (player.amulets || 0) + 1;
+          player.amuletUsed = false;
+          Sound.shield();
+          addLog(`🧿 <strong>${escapeHtml(player.name)}</strong> recebeu o <strong>${card.title}</strong> (+1 chance de rerrolar um dado — total: ${player.amulets}×)!`, '#0f766e');
+          showToast(`🧿 ${player.name} ganhou +1 Amuleto (${player.amulets}×) para rerrolar dados!`);
+          spawnBoardFloatText(player.pos, '+1 Amuleto', '#0f766e');
+          updateActiveBanner();
           updateScoreboard();
           await wait(380);
           if (myGen !== state.matchGeneration) return;
@@ -7241,7 +7300,7 @@
             isBot: isOnlineGame ? false : Boolean(ps.isBot),
             pos: 0, skipTurns: 0, eliminated: false, won: false,
             cardsDrawn: 0, correctFirst: 0, totalChallenges: 0, errors: 0,
-            streak: 0, hearts: 3, shield: false, amuletUsed: false, heldCardId: null,
+            streak: 0, hearts: 3, shield: false, amulets: state.tacticalMode ? 1 : 0, amuletUsed: !state.tacticalMode, heldCardId: null,
             queuedExtraTurn: false, falls: 0
           };
         });
