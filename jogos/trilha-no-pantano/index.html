@@ -1543,6 +1543,18 @@
     .game-card-pill.good { background: #dcfce7; color: #14532d; border-color: #86efac; }
     .game-card-pill.bad { background: #fee2e2; color: #7f1d1d; border-color: #fca5a5; }
     .game-card-pill.extra { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+    .game-card-pill.rare { background: linear-gradient(135deg, #fef08a, #f59e0b); color: #451a03; border-color: #d97706; box-shadow: 0 2px 10px rgba(245, 158, 11, 0.35); }
+    .game-card-inner-frame.is-rare { box-shadow: inset 0 0 0 2px rgba(245, 158, 11, 0.55), 0 0 26px rgba(250, 204, 21, 0.38); background: linear-gradient(180deg, #fffbeb 0%, #fef9c3 100%); }
+    .game-card-kicker.is-rare { color: #b45309; background: #fef08a; border: 1px solid #f59e0b; border-radius: 99px; padding: 2px 10px; align-self: center; }
+
+    .card-target-picker { display: none; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+    .card-target-picker.active { display: flex; }
+    .card-target-label { font-size: 0.72rem; font-weight: 900; text-transform: uppercase; letter-spacing: 0.08em; color: #475569; }
+    .card-target-list { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+    .target-chip-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 99px; border: 2px solid #cbd5e1; background: #fff; color: #1e293b; font-size: 0.78rem; font-weight: 800; cursor: pointer; transition: all 0.14s ease; }
+    .target-chip-btn:hover { border-color: #0284c7; background: #f0f9ff; }
+    .target-chip-btn.selected { border-color: #d97706; background: #fef3c7; color: #78350f; box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.25); }
+    .target-chip-dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid rgba(15, 23, 42, 0.35); flex-shrink: 0; }
 
     .card-action-btns { display: flex; flex-direction: column; gap: 7px; }
 
@@ -1904,6 +1916,7 @@
                 <g id="layer-step-fx"></g>
                 <g id="layer-rescue-boat"></g>
                 <g id="layer-pawns"></g>
+                <g id="layer-vine-fx"></g>
                 <g id="layer-float-fx"></g>
               </svg>
             </div>
@@ -2226,11 +2239,15 @@
   <div id="modal-card" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="card-modal-title">
     <div class="game-card-modal">
       <div id="card-inner-frame" class="game-card-inner-frame">
-        <div class="game-card-kicker">Carta Especial do Pântano</div>
+        <div id="card-kicker" class="game-card-kicker">Carta Especial do Pântano</div>
         <div id="card-art-slot" class="game-card-art-frame"></div>
         <h2 id="card-modal-title" class="game-card-title">Trevo de 4 Folhas</h2>
         <p id="card-modal-quote" class="game-card-quote"></p>
         <div id="card-effect-pill" class="game-card-pill good">+3 casas</div>
+        <div id="card-target-picker" class="card-target-picker">
+          <div id="card-target-label" class="card-target-label">Escolha o adversário alvo</div>
+          <div id="card-target-list" class="card-target-list"></div>
+        </div>
         <div class="card-action-btns">
           <button id="card-apply-btn" class="btn-primary" type="button" style="width:100%;">Aplicar Agora</button>
           <button id="card-hold-btn" class="btn-ghost" type="button" style="width:100%;justify-content:center;display:none;">🎒 Guardar na Mão (Usar Depois)</button>
@@ -2410,7 +2427,11 @@
         { id: 'gator', title: 'Jacaré à Espreita', quote: 'O jacaré está a caminho. Volte duas casas.', accent: '#166534', frameColor: '#fca5a5', effectType: 'move', delta: -2, tone: 'bad', holdable: false, badge: '-2 casas → Derrota' },
         { id: 'shiny_die', title: 'Dado Brilhante', quote: 'Você encontrou um dado. Jogue novamente.', accent: '#d97706', frameColor: '#fde047', effectType: 'extra_turn', delta: 0, tone: 'extra', holdable: true, badge: 'Turno Extra Imediato!' },
         { id: 'broken_bridge', title: 'Ponte Quebrada', quote: 'Você caiu da ponte. Fique 1 rodada sem jogar.', accent: '#1d4ed8', frameColor: '#93c5fd', effectType: 'skip_turn', delta: 0, tone: 'bad', holdable: false, badge: 'Fica 1 rodada sem jogar' },
-        { id: 'amulet', title: 'Amuleto do Pântano', quote: 'Um amuleto mágico brilha na névoa! Ganhe +1 chance de rerrolar um dos dados.', accent: '#0f766e', frameColor: '#5eead4', effectType: 'amulet', delta: 0, tone: 'good', holdable: false, badge: '+1 Amuleto (Rerrolar Dado)' }
+        { id: 'amulet', title: 'Amuleto do Pântano', quote: 'Um amuleto mágico brilha na névoa! Ganhe +1 chance de rerrolar um dos dados.', accent: '#0f766e', frameColor: '#5eead4', effectType: 'amulet', delta: 0, tone: 'good', holdable: false, badge: '+1 Amuleto (Rerrolar Dado)' },
+        { id: 'vine_swap', title: 'Cipó Troca-Troca', quote: 'Cipós mágicos descem das árvores e trocam você e um adversário de lugar no ar!', accent: '#15803d', frameColor: '#facc15', effectType: 'swap_target', delta: 0, tone: 'rare', rare: true, needsTarget: true, holdable: false, badge: '✨ RARA · Troca de Lugar nos Cipós!' },
+        { id: 'water_mirror', title: 'Espelho das Águas', quote: 'O reflexo do pântano inverte o sinal da posição de um adversário (ex.: +18 vira −18)!', accent: '#0369a1', frameColor: '#38bdf8', effectType: 'mirror_target', delta: 0, tone: 'rare', rare: true, needsTarget: true, holdable: false, badge: '✨ RARA · Inverte o Sinal (× −1)!' },
+        { id: 'current_push', title: 'Correnteza do Pântano', quote: 'Uma correnteza forte arrasta o adversário escolhido 4 casas para trás!', accent: '#1d4ed8', frameColor: '#60a5fa', effectType: 'push_target', delta: -4, tone: 'rare', rare: true, needsTarget: true, holdable: false, badge: '✨ RARA · Rival Recua 4 Casas!' },
+        { id: 'gator_bait', title: 'Isca de Jacaré', quote: 'Você joga uma isca perto da ponte do rival! Ele fica 1 rodada sem jogar.', accent: '#b45309', frameColor: '#fbbf24', effectType: 'trap_target', delta: 0, tone: 'rare', rare: true, needsTarget: true, holdable: false, badge: '✨ RARA · Rival Perde 1 Rodada!' }
       ];
 
       function getCardById(id) { return CARD_TYPES.find(c => c.id === id) || CARD_TYPES[0]; }
@@ -2708,6 +2729,76 @@
               <polygon points="116,52 106,46 108,58" fill="#fef08a"/>
               <path d="M206,158 A68,68 0 0 1 166,184" fill="none" stroke="#fef08a" stroke-width="3" stroke-linecap="round" opacity="0.85"/>
               <polygon points="164,184 174,190 172,178" fill="#fef08a"/>
+            </svg>`;
+          case 'vine_swap':
+            return `<svg viewBox="0 0 280 210" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="vsBg" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#064e3b"/><stop offset="60%" stop-color="#15803d"/><stop offset="100%" stop-color="#0c4a6e"/></linearGradient>
+              </defs>
+              <rect width="280" height="210" fill="url(#vsBg)"/>
+              <path d="M0,165 Q70,152 140,164 T280,160 L280,210 L0,210 Z" fill="#0369a1" opacity="0.72"/>
+              <path d="M68,0 Q52,66 86,120" fill="none" stroke="#4ade80" stroke-width="6.5" stroke-linecap="round"/>
+              <path d="M68,0 Q52,66 86,120" fill="none" stroke="#14532d" stroke-width="2" stroke-dasharray="6 5"/>
+              <path d="M212,0 Q228,66 194,120" fill="none" stroke="#4ade80" stroke-width="6.5" stroke-linecap="round"/>
+              <path d="M212,0 Q228,66 194,120" fill="none" stroke="#14532d" stroke-width="2" stroke-dasharray="6 5"/>
+              <g fill="#86efac" stroke="#14532d" stroke-width="1.2">
+                <ellipse cx="56" cy="48" rx="11" ry="5" transform="rotate(-30 56 48)"/>
+                <ellipse cx="78" cy="82" rx="11" ry="5" transform="rotate(26 78 82)"/>
+                <ellipse cx="224" cy="48" rx="11" ry="5" transform="rotate(30 224 48)"/>
+                <ellipse cx="202" cy="82" rx="11" ry="5" transform="rotate(-26 202 82)"/>
+              </g>
+              <circle cx="86" cy="130" r="17" fill="#facc15" stroke="#fff" stroke-width="2.5"/>
+              <circle cx="194" cy="130" r="17" fill="#ef4444" stroke="#fff" stroke-width="2.5"/>
+              <path d="M108,112 Q140,86 172,112" fill="none" stroke="#fef08a" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="6 5"/>
+              <polygon points="175,114 163,115 170,103" fill="#fef08a"/>
+              <path d="M172,148 Q140,174 108,148" fill="none" stroke="#fef08a" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="6 5"/>
+              <polygon points="105,146 117,145 110,157" fill="#fef08a"/>
+            </svg>`;
+          case 'water_mirror':
+            return `<svg viewBox="0 0 280 210" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="wmTop" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#14532d"/><stop offset="50%" stop-color="#0c4a6e"/><stop offset="100%" stop-color="#7c2d12"/></linearGradient>
+              </defs>
+              <rect width="280" height="210" fill="url(#wmTop)"/>
+              <line x1="140" y1="8" x2="140" y2="202" stroke="#e0f2fe" stroke-width="4" stroke-dasharray="8 6"/>
+              <ellipse cx="140" cy="105" rx="92" ry="74" fill="none" stroke="#7dd3fc" stroke-width="3" opacity="0.55"/>
+              <circle cx="78" cy="105" r="34" fill="#16a34a" stroke="#dcfce7" stroke-width="3"/>
+              <text x="78" y="117" text-anchor="middle" fill="#fff" font-size="30" font-weight="900" class="svg-mono">+X</text>
+              <circle cx="202" cy="105" r="34" fill="#dc2626" stroke="#fee2e2" stroke-width="3"/>
+              <text x="202" y="117" text-anchor="middle" fill="#fff" font-size="30" font-weight="900" class="svg-mono">−X</text>
+              <path d="M108,68 Q140,42 172,68" fill="none" stroke="#fef08a" stroke-width="3.5" stroke-linecap="round"/>
+              <polygon points="175,70 164,71 170,60" fill="#fef08a"/>
+              <path d="M172,142 Q140,168 108,142" fill="none" stroke="#fef08a" stroke-width="3.5" stroke-linecap="round"/>
+              <polygon points="105,140 116,139 110,150" fill="#fef08a"/>
+            </svg>`;
+          case 'current_push':
+            return `<svg viewBox="0 0 280 210" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="cpBg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#0284c7"/><stop offset="55%" stop-color="#1d4ed8"/><stop offset="100%" stop-color="#0f172a"/></linearGradient>
+              </defs>
+              <rect width="280" height="210" fill="url(#cpBg)"/>
+              <path d="M265,65 Q190,32 135,72 T18,80" fill="none" stroke="#bae6fd" stroke-width="10" stroke-linecap="round" opacity="0.82"/>
+              <path d="M265,112 Q195,84 130,118 T20,126" fill="none" stroke="#7dd3fc" stroke-width="12" stroke-linecap="round" opacity="0.72"/>
+              <path d="M265,158 Q185,134 120,164 T24,170" fill="none" stroke="#38bdf8" stroke-width="8" stroke-linecap="round" opacity="0.65"/>
+              <polygon points="14,126 42,108 42,144" fill="#fef08a"/>
+              <text x="165" y="122" text-anchor="middle" fill="#fef08a" stroke="#0c4a6e" stroke-width="5" paint-order="stroke" font-size="46" font-weight="900" class="svg-mono">−4</text>
+            </svg>`;
+          case 'gator_bait':
+            return `<svg viewBox="0 0 280 210" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <radialGradient id="gbBg" cx="50%" cy="45%" r="68%"><stop offset="0%" stop-color="#365314"/><stop offset="65%" stop-color="#14532d"/><stop offset="100%" stop-color="#052e16"/></radialGradient>
+              </defs>
+              <rect width="280" height="210" fill="url(#gbBg)"/>
+              <ellipse cx="140" cy="156" rx="88" ry="26" fill="none" stroke="#7dd3fc" stroke-width="2.5" opacity="0.45"/>
+              <path d="M58,148 Q140,98 222,148 Q182,172 98,172 Z" fill="#166534" stroke="#052e16" stroke-width="3"/>
+              <circle cx="114" cy="126" r="11" fill="#facc15" stroke="#052e16" stroke-width="2"/>
+              <circle cx="166" cy="126" r="11" fill="#facc15" stroke="#052e16" stroke-width="2"/>
+              <rect x="112" y="118" width="4" height="16" rx="2" fill="#0f172a"/>
+              <rect x="164" y="118" width="4" height="16" rx="2" fill="#0f172a"/>
+              <line x1="140" y1="0" x2="140" y2="66" stroke="#fde68a" stroke-width="2.5" stroke-dasharray="4 3"/>
+              <path d="M122,72 Q140,56 160,72 Q140,88 122,72 Z" fill="#f97316" stroke="#7c2d12" stroke-width="2"/>
+              <polygon points="160,72 174,62 174,82" fill="#ea580c" stroke="#7c2d12" stroke-width="2"/>
+              <circle cx="132" cy="70" r="2.2" fill="#0f172a"/>
             </svg>`;
           default: return '';
         }
@@ -5336,6 +5427,8 @@
         hideCardFlightLayer();
         const rescueLayer = document.getElementById('layer-rescue-boat');
         if (rescueLayer) rescueLayer.innerHTML = '';
+        const vineLayer = document.getElementById('layer-vine-fx');
+        if (vineLayer) vineLayer.innerHTML = '';
         document.getElementById('modal-setup').classList.remove('open');
         document.getElementById('modal-card').classList.remove('open');
         document.getElementById('modal-guardian').classList.remove('open');
@@ -5391,7 +5484,11 @@
 
       function buildDeckIds() {
         const full = [];
-        for (let c = 0; c < 3; c++) CARD_TYPES.forEach(card => full.push(card.id));
+        // 7 cópias de cada carta comum (49) + 1 cópia de cada carta rara (4) = 53 cartas (~1 em 50 cada rara!)
+        CARD_TYPES.forEach(card => {
+          const copies = card.rare ? 1 : 7;
+          for (let c = 0; c < copies; c++) full.push(card.id);
+        });
         return shuffle(full);
       }
 
@@ -5825,6 +5922,189 @@
           boatWrap.setAttribute('opacity', (1 - t).toFixed(2));
         });
         rescueLayer.innerHTML = '';
+        layoutAllPawnsImmediate();
+        updateNumberLineMarkers();
+        updateScoreboard();
+      }
+
+      async function animateVineSwap(playerA, playerB) {
+        const myGen = state.matchGeneration;
+        const vineLayer = document.getElementById('layer-vine-fx');
+        const nodeA = pawnNodes[playerA.id];
+        const nodeB = pawnNodes[playerB.id];
+
+        const posA = playerA.pos;
+        const posB = playerB.pos;
+        if (!vineLayer || !nodeA || !nodeB || shouldSkipAnim()) {
+          playerA.pos = posB;
+          playerB.pos = posA;
+          layoutAllPawnsImmediate();
+          updateNumberLineMarkers();
+          updateScoreboard();
+          return;
+        }
+
+        const startA = { x: nodeA.x, y: nodeA.y };
+        const startB = { x: nodeB.x, y: nodeB.y };
+        const spA = boardSpaces[posB] || startB;
+        const spB = boardSpaces[posA] || startA;
+        const endA = { x: spA.x, y: spA.y };
+        const endB = { x: spB.x, y: spB.y };
+
+        vineLayer.innerHTML = '';
+        if (nodeA.g.parentNode) nodeA.g.parentNode.appendChild(nodeA.g);
+        if (nodeB.g.parentNode) nodeB.g.parentNode.appendChild(nodeB.g);
+        nodeA.bodyIdle.classList.remove('pawn-idle-bob');
+        nodeB.bodyIdle.classList.remove('pawn-idle-bob');
+        nodeA.halo.style.display = 'none';
+        nodeB.halo.style.display = 'none';
+
+        const makeVine = (anchorX) => {
+          const g = svgEl('g', {}, vineLayer);
+          const outline = svgEl('path', { fill: 'none', stroke: '#052e16', 'stroke-width': '8.2', 'stroke-linecap': 'round' }, g);
+          const core = svgEl('path', { fill: 'none', stroke: '#22c55e', 'stroke-width': '4.8', 'stroke-linecap': 'round' }, g);
+          const hi = svgEl('path', { fill: 'none', stroke: '#bbf7d0', 'stroke-width': '1.5', 'stroke-dasharray': '6 6', 'stroke-linecap': 'round' }, g);
+          const leaves = [0.28, 0.52, 0.74].map((frac, idx) => {
+            const side = idx % 2 === 0 ? -1 : 1;
+            const lf = svgEl('ellipse', { cx: 0, cy: 0, rx: 8.5, ry: 4.1, fill: '#4ade80', stroke: '#14532d', 'stroke-width': '1.2' }, g);
+            return { frac, side, lf };
+          });
+          const loop = svgEl('ellipse', { cx: anchorX, cy: -30, rx: 12, ry: 5, fill: 'none', stroke: '#4ade80', 'stroke-width': '3', opacity: '0' }, g);
+          const update = (tipX, tipY, sway, showLoop) => {
+            const ctrlX = (anchorX + tipX) * 0.5 + sway;
+            const ctrlY = (tipY - 25) * 0.52;
+            const d = `M${anchorX.toFixed(1)},-28 Q${ctrlX.toFixed(1)},${ctrlY.toFixed(1)} ${tipX.toFixed(1)},${tipY.toFixed(1)}`;
+            outline.setAttribute('d', d);
+            core.setAttribute('d', d);
+            hi.setAttribute('d', d);
+            leaves.forEach(({ frac, side, lf }) => {
+              const m = 1 - frac;
+              const lx = m*m*anchorX + 2*m*frac*ctrlX + frac*frac*tipX;
+              const ly = m*m*(-28) + 2*m*frac*ctrlY + frac*frac*tipY;
+              lf.setAttribute('transform', `translate(${(lx + side * 6).toFixed(1)},${ly.toFixed(1)}) rotate(${side * 28})`);
+            });
+            loop.setAttribute('cx', tipX.toFixed(1));
+            loop.setAttribute('cy', (tipY + 2).toFixed(1));
+            loop.setAttribute('opacity', showLoop ? '0.92' : '0');
+          };
+          return { g, update };
+        };
+
+        const anchorA = (startA.x + endA.x) * 0.5;
+        const anchorB = (startB.x + endB.x) * 0.5;
+        const vineA = makeVine(anchorA);
+        const vineB = makeVine(anchorB);
+
+        const runPhase = (durationMs, onStep) => new Promise(resolve => {
+          let done = false;
+          let safety = null;
+          const finish = () => {
+            if (done) return;
+            done = true;
+            if (safety) { clearTimeout(safety); safety = null; }
+            untrack();
+            resolve();
+          };
+          const untrack = trackPendingResolver(finish);
+          if (shouldSkipAnim() || myGen !== state.matchGeneration) { finish(); return; }
+          safety = setTimeout(finish, durationMs + 500);
+          const t0 = performance.now();
+          function frame(now) {
+            if (done || myGen !== state.matchGeneration) { finish(); return; }
+            const t = Math.min(1, (now - t0) / durationMs);
+            onStep(t);
+            if (t < 1) trackRaf(frame);
+            else finish();
+          }
+          trackRaf(frame);
+        });
+
+        // 1) Cipozinhos descem das árvores até os dois jogadores
+        Sound.cardExtra();
+        await runPhase(560, (t) => {
+          const e = 1 - Math.pow(1 - t, 3);
+          const yA = -28 + (startA.y - 16 + 28) * e;
+          const yB = -28 + (startB.y - 16 + 28) * e;
+          const sway = Math.sin(t * Math.PI * 3) * 18 * (1 - e * 0.5);
+          vineA.update(startA.x, yA, sway, t > 0.85);
+          vineB.update(startB.x, yB, -sway, t > 0.85);
+        });
+        if (myGen !== state.matchGeneration) { vineLayer.innerHTML = ''; return; }
+
+        // 2) Balançando no cipó em arcos cruzados trocando os dois de lugar
+        await runPhase(1320, (t) => {
+          const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+          const lift = Math.sin(t * Math.PI);
+          const swingArc = Math.sin(t * Math.PI) * 78;
+          const pendulum = Math.sin(t * Math.PI * 3) * 14 * lift;
+
+          const curAx = startA.x + (endA.x - startA.x) * e;
+          const curAy = startA.y + (endA.y - startA.y) * e - swingArc;
+          const curBx = startB.x + (endB.x - startB.x) * e;
+          const curBy = startB.y + (endB.y - startB.y) * e - swingArc * 0.45 + Math.sin(t * Math.PI) * 26;
+
+          const tiltA = ((endA.x - startA.x) >= 0 ? -1 : 1) * lift * 16 + pendulum * 0.5;
+          const tiltB = ((endB.x - startB.x) >= 0 ? -1 : 1) * lift * 16 - pendulum * 0.5;
+
+          nodeA.x = curAx; nodeA.y = curAy;
+          nodeB.x = curBx; nodeB.y = curBy;
+          nodeA.g.setAttribute('transform', `translate(${curAx.toFixed(1)},${curAy.toFixed(1)})`);
+          nodeB.g.setAttribute('transform', `translate(${curBx.toFixed(1)},${curBy.toFixed(1)})`);
+          nodeA.bodyWrap.setAttribute('transform', `rotate(${tiltA.toFixed(1)})`);
+          nodeB.bodyWrap.setAttribute('transform', `rotate(${tiltB.toFixed(1)})`);
+          nodeA.groundShadow.setAttribute('opacity', (0.45 - lift * 0.36).toFixed(2));
+          nodeB.groundShadow.setAttribute('opacity', (0.45 - lift * 0.36).toFixed(2));
+
+          vineA.update(curAx, curAy - 18, pendulum * 2.2, true);
+          vineB.update(curBx, curBy - 18, -pendulum * 2.2, true);
+        });
+        if (myGen !== state.matchGeneration) { vineLayer.innerHTML = ''; return; }
+
+        // 3) Troca oficial das posições e cipós recolhem de volta para cima
+        playerA.pos = posB;
+        playerB.pos = posA;
+        Sound.step(1, 4);
+        nodeA.bodyWrap.setAttribute('transform', 'translate(0,0) scale(1,1)');
+        nodeB.bodyWrap.setAttribute('transform', 'translate(0,0) scale(1,1)');
+        spawnStepRipple(endA.x, endA.y);
+        spawnStepRipple(endB.x, endB.y);
+        spawnBoardFloatText(playerA.pos, '🌿 Trocou!', '#15803d');
+        spawnBoardFloatText(playerB.pos, '🌿 Trocou!', '#15803d');
+        layoutAllPawnsImmediate();
+        updateNumberLineMarkers();
+        updateScoreboard();
+
+        await runPhase(420, (t) => {
+          const e = t * t;
+          const yA = (endA.y - 16) + (-34 - (endA.y - 16)) * e;
+          const yB = (endB.y - 16) + (-34 - (endB.y - 16)) * e;
+          vineA.update(endA.x, yA, Math.sin(t * Math.PI * 2) * 14, false);
+          vineB.update(endB.x, yB, -Math.sin(t * Math.PI * 2) * 14, false);
+        });
+        vineLayer.innerHTML = '';
+      }
+
+      async function animateWaterMirrorFlip(target, newPos) {
+        const myGen = state.matchGeneration;
+        const oldPos = target.pos;
+        const node = pawnNodes[target.id];
+        if (!node || shouldSkipAnim()) {
+          target.pos = newPos;
+          layoutAllPawnsImmediate();
+          updateNumberLineMarkers();
+          updateScoreboard();
+          return;
+        }
+        Sound.shield();
+        spawnBoardFloatText(oldPos, '🪞 ×(−1)', '#0284c7');
+        spawnStepRipple(node.x, node.y);
+        target.pos = newPos;
+        const coords = computeTargetPositions();
+        const dest = coords[target.id] || boardSpaces[newPos] || { x: CENTER.x, y: CENTER.y };
+        await animateBonequinhoHop(target.id, dest.x, dest.y, 720, 68);
+        if (myGen !== state.matchGeneration) return;
+        spawnStepRipple(dest.x, dest.y);
+        spawnBoardFloatText(newPos, `🪞 ${formatSigned(newPos)}`, '#0369a1');
         layoutAllPawnsImmediate();
         updateNumberLineMarkers();
         updateScoreboard();
@@ -6510,16 +6790,36 @@
         });
       }
 
+      function getEligibleTargets(player) {
+        return state.players.filter(p => p.id !== player.id && !p.eliminated);
+      }
+
+      function pickDefaultTarget(player) {
+        const targets = getEligibleTargets(player);
+        if (targets.length === 0) return null;
+        // Prefere o adversário mais à frente na trilha (líder), priorizando quem não tem escudo se empate
+        return [...targets].sort((a, b) => (b.pos - a.pos) || ((a.shield ? 1 : 0) - (b.shield ? 1 : 0)))[0];
+      }
+
       async function triggerSpecialCard(player, preDrawnCard = null, isRemote = false) {
         const myCardToken = ++state.cardAnimToken;
         state.phase = 'card';
         updateActiveBanner();
 
         const card = preDrawnCard || drawCardFromDeck();
-        state.pendingCard = { player, card };
+        const defaultTarget = card.needsTarget ? pickDefaultTarget(player) : null;
+        state.pendingCard = { player, card, targetId: defaultTarget ? defaultTarget.id : null };
         player.cardsDrawn += 1;
 
-        document.getElementById('card-inner-frame').style.borderColor = card.frameColor;
+        const innerFrame = document.getElementById('card-inner-frame');
+        const kickerEl = document.getElementById('card-kicker');
+        innerFrame.style.borderColor = card.frameColor;
+        innerFrame.classList.toggle('is-rare', Boolean(card.rare));
+        if (kickerEl) {
+          kickerEl.textContent = card.rare ? '✨ Carta Rara do Pântano ✨' : 'Carta Especial do Pântano';
+          kickerEl.classList.toggle('is-rare', Boolean(card.rare));
+        }
+
         document.getElementById('card-art-slot').innerHTML = getProCardArtSvg(card.id);
         document.getElementById('card-modal-title').textContent = card.title;
         const quoteEl = document.getElementById('card-modal-quote');
@@ -6533,6 +6833,38 @@
         const applyBtn = document.getElementById('card-apply-btn');
         const holdBtn = document.getElementById('card-hold-btn');
         const canControl = isLocalTurn() && !isRemote;
+
+        // Target picker para cartas que afetam outro competidor
+        const pickerEl = document.getElementById('card-target-picker');
+        const targetListEl = document.getElementById('card-target-list');
+        const targetLabelEl = document.getElementById('card-target-label');
+        if (pickerEl && targetListEl) {
+          const targets = card.needsTarget ? getEligibleTargets(player) : [];
+          if (card.needsTarget && targets.length > 0) {
+            pickerEl.classList.add('active');
+            targetLabelEl.textContent = targets.length > 1
+              ? (canControl ? 'Escolha o adversário alvo:' : 'Adversários possíveis:')
+              : 'Adversário alvo:';
+            targetListEl.innerHTML = '';
+            targets.forEach(t => {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = `target-chip-btn${state.pendingCard.targetId === t.id ? ' selected' : ''}`;
+              btn.disabled = !canControl;
+              btn.innerHTML = `<span class="target-chip-dot" style="background:${t.fill}"></span><span>${escapeHtml(t.name)} (${formatSigned(t.pos)})${t.shield ? ' 🛡️' : ''}</span>`;
+              btn.addEventListener('click', () => {
+                if (!state.pendingCard || !canControl) return;
+                state.pendingCard.targetId = t.id;
+                targetListEl.querySelectorAll('.target-chip-btn').forEach(b => b.classList.remove('selected'));
+                btn.classList.add('selected');
+              });
+              targetListEl.appendChild(btn);
+            });
+          } else {
+            pickerEl.classList.remove('active');
+            targetListEl.innerHTML = '';
+          }
+        }
 
         applyBtn.disabled = !canControl;
         applyBtn.textContent = !canControl
@@ -6551,6 +6883,7 @@
 
         if (!shouldSkipAnim()) {
           if (card.tone === 'bad' && player.shield) Sound.shield();
+          else if (card.rare) Sound.cardExtra();
           else if (card.tone === 'good') Sound.cardGood();
           else if (card.tone === 'extra') Sound.cardExtra();
           else Sound.cardBad();
@@ -6564,20 +6897,23 @@
         }
       }
 
-      async function applyPendingCard(mode = 'apply', isRemote = false) {
+      async function applyPendingCard(mode = 'apply', isRemote = false, remoteTargetId = null) {
         if (state.phase !== 'card' || !state.pendingCard) return false;
         const trackLocal = !isRemote;
         if (trackLocal && state.localBusy > 0) return false;
         if (trackLocal) beginLocalAction();
         try {
           const myGen = state.matchGeneration;
-          const { player, card } = state.pendingCard;
+          const { player, card, targetId: localTargetId } = state.pendingCard;
+          const chosenTargetId = (typeof remoteTargetId === 'number') ? remoteTargetId : localTargetId;
           state.pendingCard = null;
           // Immediately invalidate card animation token & transition out of 'card' BEFORE any await! (Fix #2)
           state.cardAnimToken += 1;
           state.phase = 'card_resolving';
 
-          if (!isRemote && state.online.active) OnlineNet.send({ type: 'CARD_ACTION', mode, turn: state.currentTurn, round: state.round });
+          if (!isRemote && state.online.active) {
+            OnlineNet.send({ type: 'CARD_ACTION', mode, targetId: chosenTargetId, turn: state.currentTurn, round: state.round });
+          }
 
           document.getElementById('modal-card').classList.remove('open');
           hideCardFlightLayer();
@@ -6606,7 +6942,7 @@
             return true;
           }
 
-          await executeCardEffect(player, card, false, isRemote);
+          await executeCardEffect(player, card, false, isRemote, chosenTargetId);
           return true;
         } finally {
           if (trackLocal) endLocalAction();
@@ -6635,7 +6971,7 @@
         }
       }
 
-      async function executeCardEffect(player, card, fromHand = false, isRemote = false) {
+      async function executeCardEffect(player, card, fromHand = false, isRemote = false, targetId = null) {
         const myGen = state.matchGeneration;
         state.phase = 'moving';
         updateActiveBanner();
@@ -6723,6 +7059,86 @@
           await wait(380);
           if (myGen !== state.matchGeneration) return;
           await advanceTurn();
+        } else if (card.needsTarget) {
+          const target = (typeof targetId === 'number' ? state.players.find(p => p.id === targetId && !p.eliminated) : null) || pickDefaultTarget(player);
+          if (!target) {
+            await wait(240);
+            if (myGen !== state.matchGeneration) return;
+            await advanceTurn();
+            return;
+          }
+
+          // Escudo do adversário bloqueia cartas de ataque!
+          if (target.shield) {
+            target.shield = false;
+            Sound.shield();
+            addLog(`🛡️ O <strong>Escudo</strong> de <strong>${escapeHtml(target.name)}</strong> bloqueou a carta rara <strong>${card.title}</strong> de ${escapeHtml(player.name)}!`, '#15803d');
+            showToast(`🛡️ Escudo de ${target.name} bloqueou ${card.title}!`);
+            spawnBoardFloatText(target.pos, '🛡️ Bloqueou!', '#15803d');
+            updateScoreboard();
+            await wait(480);
+            if (myGen !== state.matchGeneration) return;
+            await advanceTurn();
+            return;
+          }
+
+          if (card.effectType === 'swap_target') {
+            const oldA = player.pos;
+            const oldB = target.pos;
+            addLog(`🌿 <strong>${escapeHtml(player.name)}</strong> (${formatSigned(oldA)}) usou <strong>${card.title}</strong> e trocou de lugar com <strong>${escapeHtml(target.name)}</strong> (${formatSigned(oldB)}) nos cipós!`, '#15803d');
+            showToast(`🌿 Cipó Troca-Troca! ${player.name} ↔ ${target.name}!`);
+            document.getElementById('calc-box').innerHTML = `
+              <div class="calc-equation"><span>🌿 Troca:</span> ${resultChipHtml(oldA)} <span>↔</span> ${resultChipHtml(oldB)}</div>
+              <div class="calc-detail"><strong>${escapeHtml(player.name)}</strong> e <strong>${escapeHtml(target.name)}</strong> trocaram de lugar nos cipós!</div>
+            `;
+            await animateVineSwap(player, target);
+            if (myGen !== state.matchGeneration) return;
+            await wait(240);
+            if (myGen !== state.matchGeneration) return;
+            await advanceTurn();
+          } else if (card.effectType === 'mirror_target') {
+            const oldPos = target.pos;
+            const rawMirrored = -oldPos;
+            const newPos = Math.max(MIN_POS + 1, Math.min(MAX_POS - 1, rawMirrored));
+            addLog(`🪞 <strong>${escapeHtml(player.name)}</strong> usou <strong>${card.title}</strong> em <strong>${escapeHtml(target.name)}</strong>: ${formatSigned(oldPos)} → <strong>${formatSigned(newPos)}</strong>!`, '#0369a1');
+            showToast(`🪞 Espelho das Águas! ${target.name}: ${formatSigned(oldPos)} → ${formatSigned(newPos)}!`);
+            document.getElementById('calc-box').innerHTML = `
+              <div class="calc-equation"><span>🪞 Espelho:</span> ${resultChipHtml(oldPos)} <span>→</span> ${resultChipHtml(newPos)}</div>
+              <div class="calc-detail"><strong>${escapeHtml(target.name)}</strong> teve o sinal invertido pelo Espelho das Águas!</div>
+            `;
+            await animateWaterMirrorFlip(target, newPos);
+            if (myGen !== state.matchGeneration) return;
+            await wait(260);
+            if (myGen !== state.matchGeneration) return;
+            await advanceTurn();
+          } else if (card.effectType === 'push_target') {
+            const oldPos = target.pos;
+            const delta = card.delta || -4;
+            const newPos = Math.max(MIN_POS, Math.min(MAX_POS, oldPos + delta));
+            addLog(`🌊 <strong>${escapeHtml(player.name)}</strong> lançou <strong>${card.title}</strong> em <strong>${escapeHtml(target.name)}</strong> (${formatSignedMath(delta)}): ${formatSigned(oldPos)} → <strong>${formatSigned(newPos)}</strong>!`, '#1d4ed8');
+            showToast(`🌊 Correnteza arrastou ${target.name} ${Math.abs(delta)} casas para trás!`);
+            document.getElementById('calc-box').innerHTML = `
+              <div class="calc-equation"><span>🌊 Correnteza:</span> ${resultChipHtml(delta)}</div>
+              <div class="calc-detail"><strong>${escapeHtml(target.name)}</strong> recuou para <strong>${formatSigned(newPos)}</strong>!</div>
+            `;
+            await animatePlayerMovement(target, delta);
+            if (myGen !== state.matchGeneration) return;
+            if (await checkEndConditionsAfterMove(target, isRemote, false)) return;
+            if (myGen !== state.matchGeneration) return;
+            await wait(240);
+            if (myGen !== state.matchGeneration) return;
+            await advanceTurn();
+          } else if (card.effectType === 'trap_target') {
+            target.skipTurns = (target.skipTurns || 0) + 1;
+            Sound.cardBad();
+            addLog(`🐊 <strong>${escapeHtml(player.name)}</strong> jogou <strong>${card.title}</strong> perto de <strong>${escapeHtml(target.name)}</strong>: ficará 1 rodada sem jogar!`, '#b45309');
+            showToast(`🐊 ${target.name} caiu na Isca de Jacaré e perderá 1 rodada!`);
+            spawnBoardFloatText(target.pos, '🐊 1 rodada!', '#b45309');
+            updateScoreboard();
+            await wait(420);
+            if (myGen !== state.matchGeneration) return;
+            await advanceTurn();
+          }
         }
       }
 
@@ -7131,7 +7547,7 @@
             break;
           }
           case 'CARD_ACTION': {
-            const ok = await applyPendingCard(msg.mode, true);
+            const ok = await applyPendingCard(msg.mode, true, typeof msg.targetId === 'number' ? msg.targetId : null);
             if (!ok) requestHostSyncIfNeeded();
             break;
           }
@@ -7268,6 +7684,8 @@
         hideCardFlightLayer();
         const rescueLayer = document.getElementById('layer-rescue-boat');
         if (rescueLayer) rescueLayer.innerHTML = '';
+        const vineLayer = document.getElementById('layer-vine-fx');
+        if (vineLayer) vineLayer.innerHTML = '';
         document.getElementById('modal-setup').classList.remove('open');
         document.getElementById('modal-victory').classList.remove('open');
         document.getElementById('modal-card').classList.remove('open');
