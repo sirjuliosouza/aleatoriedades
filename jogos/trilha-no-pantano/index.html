@@ -5,14 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Trilha no Pântano — Jogo Educacional de Números Inteiros</title>
   <meta name="description" content="Jogo de tabuleiro educacional sobre adição de números inteiros com dados 3D D6/D8/D10 sem lacunas, cartas ilustradas, multiplayer online 2P, desafio matemático com contador de acertos, modos PC/Celular e Tela Cheia." />
-  <meta name="theme-color" content="#0d3b3d" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Trilha no Pântano" />
-  <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
-  <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
   <style>
     :root {
       --bg-swamp-1: #165954;
@@ -1662,15 +1654,57 @@
     @keyframes idleBob { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-4.5px); } }
     @keyframes stepRipple { 0% { r: 8; opacity: 0.95; stroke-width: 4; } 100% { r: 30; opacity: 0; stroke-width: 1; } }
     @keyframes floatTag { 0% { opacity: 0; transform: translateY(6px) scale(0.8); } 20% { opacity: 1; transform: translateY(-8px) scale(1.06); } 80% { opacity: 1; transform: translateY(-22px) scale(1); } 100% { opacity: 0; transform: translateY(-32px) scale(0.94); } }
-    @keyframes gatorBlink { 0%, 91%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.12); } }
+    @keyframes gatorBlink {
+      0%, 84%, 100% { transform: scaleY(1); }
+      87% { transform: scaleY(0.08); }
+      90% { transform: scaleY(1); }
+      93% { transform: scaleY(0.08); }
+      96% { transform: scaleY(1); }
+    }
     @keyframes gentleWave { 0%, 100% { opacity: 0.22; transform: translateX(0px); } 50% { opacity: 0.48; transform: translateX(4px); } }
+    @keyframes reedSway {
+      0%, 100% { transform: rotate(-4.2deg); }
+      50% { transform: rotate(4.8deg); }
+    }
+    @keyframes bushSway {
+      0%, 100% { transform: rotate(-1.6deg) scale(1); }
+      50% { transform: rotate(1.8deg) scale(1.025); }
+    }
+    @keyframes canopySway {
+      0%, 100% { transform: rotate(-1.1deg) translateX(0px); }
+      50% { transform: rotate(1.2deg) translateX(1.5px); }
+    }
+    @keyframes lilyFloat {
+      0%, 100% { transform: translate(0px, 0px) rotate(-1.5deg); }
+      50% { transform: translate(1.8px, -2.2px) rotate(1.8deg); }
+    }
+    @keyframes gatorWaterRipple {
+      0% { transform: scale(0.86); opacity: 0.42; }
+      70% { transform: scale(1.16); opacity: 0.14; }
+      100% { transform: scale(1.24); opacity: 0; }
+    }
+    @keyframes miniGatorTailWag {
+      0%, 100% { transform: rotate(-11deg); }
+      50% { transform: rotate(11deg); }
+    }
+    @keyframes waterTrailRipple {
+      0% { transform: scale(0.35); opacity: 0.55; }
+      100% { transform: scale(2.25); opacity: 0; }
+    }
 
     .active-halo { transform-box: fill-box; transform-origin: center; animation: pulseHalo 1.5s ease-out infinite; }
     .pawn-idle-bob { animation: idleBob 1.25s ease-in-out infinite; }
     .step-ripple-ring { fill: none; stroke: #fde047; animation: stepRipple 0.52s ease-out forwards; pointer-events: none; }
     .board-float-tag { animation: floatTag 1.35s ease-out forwards; pointer-events: none; }
-    .gator-eye-blink { transform-box: fill-box; transform-origin: center; animation: gatorBlink 5.5s ease-in-out infinite; }
+    .gator-eye-blink { transform-box: fill-box; transform-origin: center; animation: gatorBlink 5.2s ease-in-out infinite; }
+    .gator-ripple-ring { transform-box: fill-box; transform-origin: center; animation: gatorWaterRipple 4.4s ease-out infinite; pointer-events: none; }
     .water-glint { animation: gentleWave 5s ease-in-out infinite; }
+    .swamp-reed-sway { transform-box: fill-box; transform-origin: 50% 95%; animation: reedSway 4.4s ease-in-out infinite; }
+    .swamp-bush-sway { transform-box: fill-box; transform-origin: 50% 85%; animation: bushSway 5.6s ease-in-out infinite; }
+    .swamp-canopy-sway { transform-box: fill-box; transform-origin: 50% 80%; animation: canopySway 6.8s ease-in-out infinite; }
+    .swamp-lily-float { transform-box: fill-box; transform-origin: center; animation: lilyFloat 6.2s ease-in-out infinite; }
+    .mini-gator-tail { transform-box: fill-box; transform-origin: 85% 50%; animation: miniGatorTailWag 2.8s ease-in-out infinite; }
+    .water-trail-ripple { transform-box: fill-box; transform-origin: center; animation: waterTrailRipple 3.6s ease-out forwards; pointer-events: none; }
     .plank-step-glow { filter: drop-shadow(0 0 9px rgba(253, 224, 71, 0.98)); }
   </style>
 </head>
@@ -1707,7 +1741,7 @@
       <!-- Synchronized Number Line -->
       <div class="number-line-strip" aria-label="Reta numérica das posições atuais">
         <div class="nl-labels">
-          <span class="neg">◀ -30 DERROTA</span>
+          <span class="neg" id="nl-neg-label">◀ -30 DERROTA</span>
           <span class="zero">0 INÍCIO</span>
           <span class="pos">VITÓRIA +28 ▶</span>
         </div>
@@ -1861,12 +1895,14 @@
                 <rect width="1000" height="1000" fill="url(#sunlightPool)" />
                 <rect width="1000" height="1000" fill="url(#murkyPool)" />
                 <g id="layer-water-fx"></g>
+                <g id="layer-swamp-gators"></g>
                 <g id="layer-scenery"></g>
                 <g id="layer-dice-raft"></g>
                 <g id="layer-bridges"></g>
                 <g id="layer-planks"></g>
                 <g id="layer-landmarks"></g>
                 <g id="layer-step-fx"></g>
+                <g id="layer-rescue-boat"></g>
                 <g id="layer-pawns"></g>
                 <g id="layer-float-fx"></g>
               </svg>
@@ -2161,7 +2197,7 @@
               <label class="mode-switch-row" for="no-elim-toggle">
                 <div>
                   <strong>Sem Eliminação (Resgate no 0)</strong>
-                  <span>Cair em DERROTA resgata o jogador para a casa 0 (-3 pts).</span>
+                  <span>Troca a placa para RESGATE: o barquinho traz o jogador de volta à casa 0 (-3 pts).</span>
                 </div>
                 <input id="no-elim-toggle" class="switch-check" type="checkbox" checked />
               </label>
@@ -2480,7 +2516,10 @@
           cardExtra() { tone(587.33, 0.1, 'sine', 0.06, 0); tone(880, 0.11, 'sine', 0.06, 0.08); tone(1174.66, 0.2, 'sine', 0.06, 0.16); },
           shield() { tone(440, 0.1, 'sine', 0.06, 0); tone(660, 0.18, 'sine', 0.065, 0.07); },
           victory() { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.25, 'triangle', 0.07, i * 0.11)); },
-          defeat() { [246.94, 220, 185, 146.83].forEach((f, i) => tone(f, 0.22, 'triangle', 0.05, i * 0.11)); }
+          defeat() { [246.94, 220, 185, 146.83].forEach((f, i) => tone(f, 0.22, 'triangle', 0.05, i * 0.11)); },
+          boatRescue() {
+            [330, 392, 493.88, 587.33, 659.25].forEach((f, i) => tone(f, 0.18, 'sine', 0.052, i * 0.12));
+          }
         };
       })();
 
@@ -2771,10 +2810,11 @@
           svgEl('circle', { cx: 0, cy: 0, r: 12.2, fill: '#14532d' }, parent);
           svgEl('path', { d: 'M-11,4 Q-4,1 0,3 Q4,1 11,4 A12.2,12.2 0 0 1 -11,4 Z', fill: '#0c4a6e', opacity: '0.7' }, parent);
           svgEl('ellipse', { cx: 0, cy: -1, rx: 10.2, ry: 6.8, fill: '#166534', stroke: '#052e16', 'stroke-width': '1.2' }, parent);
-          svgEl('path', { d: 'M-8.8,-1 Q0,-7.4 8.8,-1 Q0,5.6 -8.8,-1 Z', fill: '#f59e0b', stroke: '#1e293b', 'stroke-width': '1.2' }, parent);
-          svgEl('path', { d: 'M-7,-1 Q0,-5.4 7,-1 Q0,3.6 -7,-1 Z', fill: '#fde047' }, parent);
-          svgEl('ellipse', { cx: 0, cy: -1, rx: 1.35, ry: 4.5, fill: '#0f172a' }, parent);
-          svgEl('circle', { cx: -2.4, cy: -2.5, r: 1.35, fill: '#ffffff', opacity: '0.92' }, parent);
+          const eyeBlinkG = svgEl('g', { class: 'gator-eye-blink', style: `animation-delay:${(Math.random() * 4).toFixed(2)}s;animation-duration:${(4.6 + Math.random() * 2.2).toFixed(2)}s;` }, parent);
+          svgEl('path', { d: 'M-8.8,-1 Q0,-7.4 8.8,-1 Q0,5.6 -8.8,-1 Z', fill: '#f59e0b', stroke: '#1e293b', 'stroke-width': '1.2' }, eyeBlinkG);
+          svgEl('path', { d: 'M-7,-1 Q0,-5.4 7,-1 Q0,3.6 -7,-1 Z', fill: '#fde047' }, eyeBlinkG);
+          svgEl('ellipse', { cx: 0, cy: -1, rx: 1.35, ry: 4.5, fill: '#0f172a' }, eyeBlinkG);
+          svgEl('circle', { cx: -2.4, cy: -2.5, r: 1.35, fill: '#ffffff', opacity: '0.92' }, eyeBlinkG);
         } else if (iconType === 'dice') {
           // Realistic 3D isometric shaded ivory die with warm wood bevel
           svgEl('circle', { cx: 0, cy: 0, r: 12.2, fill: '#fef9c3' }, parent);
@@ -2797,6 +2837,140 @@
         }
       }
 
+      function updateNegEndpointSign() {
+        const loseG = document.getElementById(`plank-${MIN_POS}`);
+        if (loseG) {
+          loseG.innerHTML = '';
+          if (state.noElimination) {
+            svgEl('circle', { cx: 0, cy: 0, r: 62, fill: '#38bdf8', opacity: '0.22' }, loseG);
+            svgEl('rect', { x: -64, y: -32, width: 128, height: 64, rx: 14, fill: 'url(#oakBridgeGrad)', stroke: '#0c4a6e', 'stroke-width': '3', filter: 'url(#softShadow)' }, loseG);
+            svgEl('rect', { x: -57, y: -25, width: 114, height: 50, rx: 10, fill: '#0c4a6e', stroke: '#7dd3fc', 'stroke-width': '2.2' }, loseG);
+            // Ícone simpático de barquinho de resgate sobre ondinhas
+            const boatIco = svgEl('g', { transform: 'translate(0, -12)' }, loseG);
+            svgEl('path', { d: 'M-15,5 Q-7,2 0,5 T15,5', fill: 'none', stroke: '#7dd3fc', 'stroke-width': '1.6', 'stroke-linecap': 'round', opacity: '0.88' }, boatIco);
+            svgEl('path', { d: 'M-12,-2 L12,-2 L8,4 L-8,4 Z', fill: '#d97706', stroke: '#fef3c7', 'stroke-width': '1.2', 'stroke-linejoin': 'round' }, boatIco);
+            svgEl('line', { x1: 0, y1: -2, x2: 0, y2: -10, stroke: '#fef3c7', 'stroke-width': '1.5', 'stroke-linecap': 'round' }, boatIco);
+            svgEl('path', { d: 'M1,-10 L9,-6.5 L1,-3.5 Z', fill: '#38bdf8', stroke: '#e0f2fe', 'stroke-width': '0.8' }, boatIco);
+            svgEl('text', { x: 0, y: 16, 'text-anchor': 'middle', fill: '#e0f2fe', 'font-size': '18px', 'font-weight': '900', 'letter-spacing': '0.06em', class: 'svg-display' }, loseG).textContent = 'RESGATE';
+          } else {
+            svgEl('circle', { cx: 0, cy: 0, r: 62, fill: '#ef4444', opacity: '0.18' }, loseG);
+            svgEl('rect', { x: -64, y: -32, width: 128, height: 64, rx: 14, fill: 'url(#cedarBridgeGrad)', stroke: '#3b0c06', 'stroke-width': '3', filter: 'url(#softShadow)' }, loseG);
+            svgEl('rect', { x: -57, y: -25, width: 114, height: 50, rx: 10, fill: '#7f1d1d', stroke: '#fca5a5', 'stroke-width': '2.2' }, loseG);
+            const signEyes = svgEl('g', { class: 'gator-eye-blink', style: 'animation-duration:5.8s;animation-delay:1.2s;' }, loseG);
+            svgEl('circle', { cx: -9, cy: -13, r: 4.5, fill: '#facc15' }, signEyes);
+            svgEl('circle', { cx: 9, cy: -13, r: 4.5, fill: '#facc15' }, signEyes);
+            svgEl('rect', { x: -9.8, y: -16.5, width: 1.6, height: 7, rx: 0.7, fill: '#0f172a' }, signEyes);
+            svgEl('rect', { x: 8.2, y: -16.5, width: 1.6, height: 7, rx: 0.7, fill: '#0f172a' }, signEyes);
+            svgEl('text', { x: 0, y: 16, 'text-anchor': 'middle', fill: '#fee2e2', 'font-size': '18px', 'font-weight': '900', 'letter-spacing': '0.06em', class: 'svg-display' }, loseG).textContent = 'DERROTA';
+          }
+        }
+        const nlNeg = document.getElementById('nl-neg-label');
+        if (nlNeg) {
+          nlNeg.textContent = state.noElimination ? '◀ -30 RESGATE' : '◀ -30 DERROTA';
+        }
+      }
+
+      let ambientGatorsRafId = null;
+      function initAmbientSwampGators() {
+        const layer = document.getElementById('layer-swamp-gators');
+        if (!layer) return;
+        if (ambientGatorsRafId) {
+          cancelAnimationFrame(ambientGatorsRafId);
+          ambientGatorsRafId = null;
+        }
+        layer.innerHTML = '';
+
+        const rippleLayer = svgEl('g', { id: 'ambient-gator-ripples' }, layer);
+        const crittersLayer = svgEl('g', { id: 'ambient-gator-critters' }, layer);
+
+        // 3 jacarezinhos patrulhando bem devagarzinho em lagoas abertas do pântano
+        const gatorRoutes = [
+          { cx: 472, cy: 208, rx: 92, ry: 34, speed: 0.00021, phase: 0.4, scale: 0.78, rotOffset: -10, rippleEvery: 1850, lastRipple: 0 },
+          { cx: 795, cy: 615, rx: 78, ry: 68, speed: -0.00018, phase: 2.3, scale: 0.72, rotOffset: 24, rippleEvery: 2100, lastRipple: 0 },
+          { cx: 365, cy: 822, rx: 86, ry: 32, speed: 0.00019, phase: 4.1, scale: 0.68, rotOffset: -8, rippleEvery: 1950, lastRipple: 0 }
+        ];
+
+        const gatorNodes = gatorRoutes.map((cfg, idx) => {
+          const wrap = svgEl('g', { opacity: '0.88' }, crittersLayer);
+          const inner = svgEl('g', { transform: `scale(${cfg.scale})` }, wrap);
+
+          // Sombra suave na água
+          svgEl('ellipse', { cx: -2, cy: 3, rx: 28, ry: 9, fill: '#03152e', opacity: '0.32' }, inner);
+          // Marola suave em V acompanhando o nado
+          svgEl('path', { d: 'M18,0 Q8,-13 -14,-16 M18,0 Q8,13 -14,16', fill: 'none', stroke: '#bae6fd', 'stroke-width': '1.6', 'stroke-linecap': 'round', opacity: '0.34' }, inner);
+          // Cauda ondulando devagar
+          const tail = svgEl('g', { class: 'mini-gator-tail', style: `animation-duration:${(2.9 + idx * 0.45).toFixed(2)}s;animation-delay:${(idx * 0.7).toFixed(2)}s;` }, inner);
+          svgEl('path', { d: 'M-12,-4.5 Q-26,-2.5 -40,0 Q-26,2.5 -12,4.5 Z', fill: '#15803d', stroke: '#052e16', 'stroke-width': '1.2', 'stroke-linejoin': 'round' }, tail);
+          svgEl('path', { d: 'M-16,0 L-35,0', stroke: '#052e16', 'stroke-width': '1.1', 'stroke-dasharray': '2.5 2.5', opacity: '0.65' }, tail);
+          // Patinhas curtas remando
+          svgEl('ellipse', { cx: 4, cy: -8.2, rx: 4.2, ry: 2.2, fill: '#166534', stroke: '#052e16', 'stroke-width': '1', transform: 'rotate(-24 4 -8.2)' }, inner);
+          svgEl('ellipse', { cx: 4, cy: 8.2, rx: 4.2, ry: 2.2, fill: '#166534', stroke: '#052e16', 'stroke-width': '1', transform: 'rotate(24 4 8.2)' }, inner);
+          svgEl('ellipse', { cx: -10, cy: -7.5, rx: 3.8, ry: 2.1, fill: '#166534', stroke: '#052e16', 'stroke-width': '1', transform: 'rotate(20 -10 -7.5)' }, inner);
+          svgEl('ellipse', { cx: -10, cy: 7.5, rx: 3.8, ry: 2.1, fill: '#166534', stroke: '#052e16', 'stroke-width': '1', transform: 'rotate(-20 -10 7.5)' }, inner);
+          // Corpo + focinho visto de cima
+          svgEl('path', { d: 'M-14,-6.5 Q0,-8.2 12,-5.2 Q22,-3.8 26,0 Q22,3.8 12,5.2 Q0,8.2 -14,6.5 Q-18,0 -14,-6.5 Z', fill: '#166534', stroke: '#052e16', 'stroke-width': '1.4' }, inner);
+          // Cristas dorsais claras
+          svgEl('path', { d: 'M-11,0 L10,0', stroke: '#4ade80', 'stroke-width': '2.2', 'stroke-dasharray': '3.2 2.8', 'stroke-linecap': 'round', opacity: '0.65' }, inner);
+          // Narinas
+          svgEl('circle', { cx: 22.5, cy: -1.4, r: 0.75, fill: '#052e16' }, inner);
+          svgEl('circle', { cx: 22.5, cy: 1.4, r: 0.75, fill: '#052e16' }, inner);
+          // Olhinhos amarelos piscando
+          const miniEyes = svgEl('g', { class: 'gator-eye-blink', style: `animation-duration:${(4.8 + idx * 1.1).toFixed(2)}s;animation-delay:${(idx * 1.3).toFixed(2)}s;` }, inner);
+          [-3.1, 3.1].forEach(ey => {
+            svgEl('ellipse', { cx: 12.2, cy: ey, rx: 2.3, ry: 1.8, fill: '#facc15', stroke: '#052e16', 'stroke-width': '0.8' }, miniEyes);
+            svgEl('circle', { cx: 12.7, cy: ey, r: 0.75, fill: '#0f172a' }, miniEyes);
+          });
+
+          return { cfg, wrap };
+        });
+
+        function sampleGatorPos(cfg, t) {
+          const a = t * cfg.speed + cfg.phase;
+          const radRot = cfg.rotOffset * Math.PI / 180;
+          const cosR = Math.cos(radRot), sinR = Math.sin(radRot);
+          const lx = Math.cos(a) * cfg.rx;
+          const ly = Math.sin(a) * cfg.ry + Math.sin(a * 2) * (cfg.ry * 0.16);
+          return {
+            x: cfg.cx + lx * cosR - ly * sinR,
+            y: cfg.cy + lx * sinR + ly * cosR
+          };
+        }
+
+        const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (reducedMotion) {
+          gatorNodes.forEach(({ cfg, wrap }) => {
+            const p0 = sampleGatorPos(cfg, 0);
+            const p1 = sampleGatorPos(cfg, 120);
+            const ang = Math.atan2(p1.y - p0.y, p1.x - p0.x) * 180 / Math.PI;
+            wrap.setAttribute('transform', `translate(${p0.x.toFixed(1)},${p0.y.toFixed(1)}) rotate(${ang.toFixed(1)})`);
+          });
+          return;
+        }
+
+        function tick(now) {
+          if (!document.hidden) {
+            gatorNodes.forEach(({ cfg, wrap }) => {
+              const p0 = sampleGatorPos(cfg, now);
+              const p1 = sampleGatorPos(cfg, now + 180);
+              const angRad = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+              const angDeg = angRad * 180 / Math.PI;
+              wrap.setAttribute('transform', `translate(${p0.x.toFixed(1)},${p0.y.toFixed(1)}) rotate(${angDeg.toFixed(1)})`);
+
+              if (now - cfg.lastRipple >= cfg.rippleEvery && rippleLayer.childElementCount < 14) {
+                cfg.lastRipple = now;
+                const tailX = p0.x - Math.cos(angRad) * (18 * cfg.scale);
+                const tailY = p0.y - Math.sin(angRad) * (18 * cfg.scale);
+                const rWrap = svgEl('g', { transform: `translate(${tailX.toFixed(1)},${tailY.toFixed(1)}) rotate(${angDeg.toFixed(1)})` }, rippleLayer);
+                svgEl('ellipse', { cx: 0, cy: 0, rx: (13 * cfg.scale).toFixed(1), ry: (7.5 * cfg.scale).toFixed(1), fill: 'none', stroke: '#7dd3fc', 'stroke-width': '1.3', class: 'water-trail-ripple' }, rWrap);
+                setTimeout(() => { if (rWrap.parentNode) rWrap.remove(); }, 3700);
+              }
+            });
+          }
+          ambientGatorsRafId = requestAnimationFrame(tick);
+        }
+        ambientGatorsRafId = requestAnimationFrame(tick);
+      }
+
       function renderProfessionalBoard() {
         const gWater = document.getElementById('layer-water-fx');
         const gScenery = document.getElementById('layer-scenery');
@@ -2812,30 +2986,40 @@
         });
 
         const islands = [
-          { d: 'M 155,235 Q 225,185 292,225 Q 304,282 238,312 Q 168,310 155,235 Z', bushes: [[210, 240], [254, 265], [195, 275]] },
-          { d: 'M 472,78 Q 565,42 668,78 Q 652,136 558,144 Q 478,136 472,78 Z', bushes: [[545, 96], [608, 92]] },
-          { d: 'M 398,885 Q 485,830 572,882 Q 558,948 478,954 Q 406,942 398,885 Z', bushes: [[462, 895], [516, 902]] },
-          { d: 'M 730,586 Q 795,552 848,595 Q 842,650 778,658 Q 726,642 730,586 Z', bushes: [[788, 608], [762, 624]] },
-          { d: 'M 702,110 Q 752,88 792,118 Q 778,154 726,152 Q 696,138 702,110 Z', bushes: [[746, 124]] },
-          { d: 'M 222,824 Q 272,798 318,832 Q 304,874 248,874 Q 214,856 222,824 Z', bushes: [[266, 842]] }
+          { d: 'M 155,235 Q 225,185 292,225 Q 304,282 238,312 Q 168,310 155,235 Z', bushes: [[210, 240], [254, 265], [195, 275]], grass: [[180, 245], [272, 246]] },
+          { d: 'M 472,78 Q 565,42 668,78 Q 652,136 558,144 Q 478,136 472,78 Z', bushes: [[545, 96], [608, 92]], grass: [[504, 108], [634, 108]] },
+          { d: 'M 398,885 Q 485,830 572,882 Q 558,948 478,954 Q 406,942 398,885 Z', bushes: [[462, 895], [516, 902]], grass: [[425, 905], [542, 912]] },
+          { d: 'M 730,586 Q 795,552 848,595 Q 842,650 778,658 Q 726,642 730,586 Z', bushes: [[788, 608], [762, 624]], grass: [[744, 604], [820, 622]] },
+          { d: 'M 702,110 Q 752,88 792,118 Q 778,154 726,152 Q 696,138 702,110 Z', bushes: [[746, 124]], grass: [[718, 130], [772, 128]] },
+          { d: 'M 222,824 Q 272,798 318,832 Q 304,874 248,874 Q 214,856 222,824 Z', bushes: [[266, 842]], grass: [[236, 846], [296, 848]] }
         ];
 
-        islands.forEach(isl => {
+        islands.forEach((isl, iIdx) => {
           svgEl('path', { d: isl.d, fill: 'none', stroke: '#38bdf8', 'stroke-width': '16', 'stroke-linejoin': 'round', opacity: '0.24' }, gScenery);
           svgEl('path', { d: isl.d, fill: '#062754', opacity: '0.38', transform: 'translate(3, 6)' }, gScenery);
           svgEl('path', { d: isl.d, fill: 'url(#mudBankGrad)', stroke: '#14532d', 'stroke-width': '3', 'stroke-linejoin': 'round' }, gScenery);
           svgEl('path', { d: isl.d, fill: 'url(#islandTopGrad)', opacity: '0.9', style: 'transform-box: fill-box; transform-origin: center; transform: scale(0.91);' }, gScenery);
           isl.bushes.forEach(([bx, by], idx) => {
             const r = 11 + (idx % 2) * 4;
-            svgEl('circle', { cx: bx + 2, cy: by + 3, r, fill: '#0f3f1d', opacity: '0.35' }, gScenery);
-            svgEl('circle', { cx: bx, cy: by, r, fill: '#15803d', stroke: '#0c3b1c', 'stroke-width': '1.2' }, gScenery);
-            svgEl('circle', { cx: bx - 3, cy: by - 3, r: r * 0.52, fill: '#4ade80', opacity: '0.68' }, gScenery);
+            const bWrap = svgEl('g', { transform: `translate(${bx},${by})` }, gScenery);
+            const bAnim = svgEl('g', { class: 'swamp-bush-sway', style: `animation-duration:${(4.8 + ((iIdx + idx) % 3) * 0.9).toFixed(1)}s;animation-delay:${((iIdx * 0.7 + idx * 0.45) % 3).toFixed(2)}s;` }, bWrap);
+            svgEl('circle', { cx: 2, cy: 3, r, fill: '#0f3f1d', opacity: '0.35' }, bAnim);
+            svgEl('circle', { cx: 0, cy: 0, r, fill: '#15803d', stroke: '#0c3b1c', 'stroke-width': '1.2' }, bAnim);
+            svgEl('circle', { cx: -3, cy: -3, r: r * 0.52, fill: '#4ade80', opacity: '0.68' }, bAnim);
+          });
+          // Tufinhos de matinho balançando nas ilhas
+          (isl.grass || []).forEach(([gx, gy], gIdx) => {
+            const gWrap = svgEl('g', { transform: `translate(${gx},${gy})` }, gScenery);
+            const gAnim = svgEl('g', { class: 'swamp-reed-sway', style: `animation-duration:${(3.8 + ((iIdx + gIdx) % 3) * 0.7).toFixed(1)}s;animation-delay:${((iIdx * 0.5 + gIdx * 0.8) % 3).toFixed(2)}s;` }, gWrap);
+            svgEl('path', { d: 'M0,4 Q-5,-5 -8,-11 M0,4 Q-1,-6 -1,-13 M0,4 Q5,-5 8,-10', stroke: '#15803d', 'stroke-width': '2', 'stroke-linecap': 'round', fill: 'none' }, gAnim);
+            svgEl('path', { d: 'M0,4 Q0,-5 1,-11', stroke: '#84cc16', 'stroke-width': '1.1', 'stroke-linecap': 'round', fill: 'none' }, gAnim);
           });
         });
 
-        // Lurking alligator
+        // Lurking alligator (com olhinhos piscando e marolas lentas na água)
         const gatorG = svgEl('g', { transform: 'translate(225, 595)' }, gScenery);
-        svgEl('ellipse', { cx: 0, cy: 12, rx: 46, ry: 22, fill: 'none', stroke: '#7dd3fc', 'stroke-width': '1.6', opacity: '0.35' }, gatorG);
+        svgEl('ellipse', { cx: 0, cy: 12, rx: 46, ry: 22, fill: 'none', stroke: '#7dd3fc', 'stroke-width': '1.6', class: 'gator-ripple-ring' }, gatorG);
+        svgEl('ellipse', { cx: 0, cy: 12, rx: 46, ry: 22, fill: 'none', stroke: '#bae6fd', 'stroke-width': '1.3', class: 'gator-ripple-ring', style: 'animation-delay:2.2s;' }, gatorG);
         svgEl('path', { d: 'M-38,14 Q0,-12 38,14 Q22,26 -22,26 Z', fill: '#14532d', stroke: '#052e16', 'stroke-width': '2' }, gatorG);
         svgEl('path', { d: 'M-26,15 Q0,4 26,15 Q14,22 -14,22 Z', fill: '#16a34a', opacity: '0.65' }, gatorG);
         svgEl('circle', { cx: -7, cy: 18, r: 1.8, fill: '#052e16' }, gatorG);
@@ -2848,21 +3032,23 @@
           svgEl('circle', { cx: ex - 1.8, cy: -0.2, r: 1.1, fill: '#fff', opacity: '0.85' }, eye);
         });
 
-        // Cattails
-        [[155, 535], [472, 275], [512, 650], [820, 385], [608, 868], [326, 922], [925, 378]].forEach(([rx, ry]) => {
+        // Cattails / Matinhos balançando ao vento
+        [[155, 535], [472, 275], [512, 650], [820, 385], [608, 868], [326, 922], [925, 378], [116, 422], [658, 178], [895, 725]].forEach(([rx, ry], rIdx) => {
           const rg = svgEl('g', { transform: `translate(${rx},${ry})` }, gScenery);
-          svgEl('path', { d: 'M0,10 Q-12,-8 -18,-18 M0,10 Q-4,-14 -6,-28 M0,10 Q4,-14 6,-26 M0,10 Q14,-10 20,-18', stroke: '#15803d', 'stroke-width': '2.6', 'stroke-linecap': 'round', fill: 'none' }, rg);
-          svgEl('path', { d: 'M0,10 Q-4,-12 -5,-24 M0,10 Q4,-12 5,-22', stroke: '#84cc16', 'stroke-width': '1.2', 'stroke-linecap': 'round', fill: 'none' }, rg);
-          svgEl('ellipse', { cx: 6, cy: -22, rx: 2.8, ry: 6.5, fill: '#713f12', transform: 'rotate(10 6 -22)' }, rg);
+          const rSway = svgEl('g', { class: 'swamp-reed-sway', style: `animation-duration:${(3.9 + (rIdx % 4) * 0.55).toFixed(2)}s;animation-delay:${((rIdx * 0.62) % 3.4).toFixed(2)}s;` }, rg);
+          svgEl('path', { d: 'M0,10 Q-12,-8 -18,-18 M0,10 Q-4,-14 -6,-28 M0,10 Q4,-14 6,-26 M0,10 Q14,-10 20,-18', stroke: '#15803d', 'stroke-width': '2.6', 'stroke-linecap': 'round', fill: 'none' }, rSway);
+          svgEl('path', { d: 'M0,10 Q-4,-12 -5,-24 M0,10 Q4,-12 5,-22', stroke: '#84cc16', 'stroke-width': '1.2', 'stroke-linecap': 'round', fill: 'none' }, rSway);
+          svgEl('ellipse', { cx: 6, cy: -22, rx: 2.8, ry: 6.5, fill: '#713f12', transform: 'rotate(10 6 -22)' }, rSway);
         });
 
-        // Lily Pads with Pink Lotus
+        // Lily Pads with Pink Lotus (flutuando suavemente na água)
         [
           { x: 528, y: 242, r: 22, rot: 25, flower: true }, { x: 762, y: 368, r: 23, rot: -20, flower: true },
           { x: 146, y: 515, r: 21, rot: 140, flower: true }, { x: 530, y: 632, r: 18, rot: 65, flower: false },
           { x: 356, y: 902, r: 22, rot: -45, flower: true }, { x: 912, y: 764, r: 19, rot: 110, flower: true }
-        ].forEach(p => {
-          const g = svgEl('g', { transform: `translate(${p.x},${p.y}) rotate(${p.rot})` }, gScenery);
+        ].forEach((p, lIdx) => {
+          const gOuter = svgEl('g', { transform: `translate(${p.x},${p.y}) rotate(${p.rot})` }, gScenery);
+          const g = svgEl('g', { class: 'swamp-lily-float', style: `animation-duration:${(5.4 + (lIdx % 3) * 0.9).toFixed(1)}s;animation-delay:${(lIdx * 0.85).toFixed(2)}s;` }, gOuter);
           svgEl('circle', { cx: 2, cy: 4, r: p.r, fill: '#051e42', opacity: '0.35' }, g);
           svgEl('path', { d: `M 0,0 L ${p.r * 0.92},${-p.r * 0.34} A ${p.r},${p.r} 0 1,0 ${p.r * 0.92},${p.r * 0.34} Z`, fill: '#16a34a', stroke: '#14532d', 'stroke-width': '1.8' }, g);
           if (p.flower) {
@@ -2933,11 +3119,12 @@
         const treeG = svgEl('g', { transform: 'translate(8, -76)' }, startG);
         svgEl('ellipse', { cx: 4, cy: 52, rx: 56, ry: 20, fill: '#0b2d18', opacity: '0.32' }, treeG);
         svgEl('path', { d: 'M-15,58 Q-10,28 -11,4 L12,4 Q10,28 18,58 Q2,64 -15,58 Z', fill: '#6b4226', stroke: '#2c180b', 'stroke-width': '2.4' }, treeG);
-        svgEl('ellipse', { cx: 0, cy: 6, rx: 74, ry: 29, fill: 'url(#canopyDeep)', stroke: '#072b14', 'stroke-width': '2.2' }, treeG);
-        svgEl('ellipse', { cx: -34, cy: -4, rx: 38, ry: 21, fill: '#15803d', stroke: '#0b381b', 'stroke-width': '1.6' }, treeG);
-        svgEl('ellipse', { cx: 34, cy: -4, rx: 38, ry: 21, fill: '#15803d', stroke: '#0b381b', 'stroke-width': '1.6' }, treeG);
-        svgEl('ellipse', { cx: 0, cy: -15, rx: 48, ry: 23, fill: 'url(#canopySun)', stroke: '#14532d', 'stroke-width': '1.6' }, treeG);
-        svgEl('ellipse', { cx: -14, cy: -21, rx: 20, ry: 9, fill: '#ecfccb', opacity: '0.52' }, treeG);
+        const canopyG = svgEl('g', { class: 'swamp-canopy-sway' }, treeG);
+        svgEl('ellipse', { cx: 0, cy: 6, rx: 74, ry: 29, fill: 'url(#canopyDeep)', stroke: '#072b14', 'stroke-width': '2.2' }, canopyG);
+        svgEl('ellipse', { cx: -34, cy: -4, rx: 38, ry: 21, fill: '#15803d', stroke: '#0b381b', 'stroke-width': '1.6' }, canopyG);
+        svgEl('ellipse', { cx: 34, cy: -4, rx: 38, ry: 21, fill: '#15803d', stroke: '#0b381b', 'stroke-width': '1.6' }, canopyG);
+        svgEl('ellipse', { cx: 0, cy: -15, rx: 48, ry: 23, fill: 'url(#canopySun)', stroke: '#14532d', 'stroke-width': '1.6' }, canopyG);
+        svgEl('ellipse', { cx: -14, cy: -21, rx: 20, ry: 9, fill: '#ecfccb', opacity: '0.52' }, canopyG);
 
         svgEl('ellipse', { cx: 0, cy: 8, rx: 74, ry: 46, fill: '#051f45', opacity: '0.42' }, startG);
         svgEl('ellipse', { cx: 0, cy: 2, rx: 70, ry: 43, fill: 'url(#mudBankGrad)', stroke: '#14532d', 'stroke-width': '3' }, startG);
@@ -2963,17 +3150,11 @@
         svgEl('path', { d: 'M-14,-8 L-10,-20 L0,-12 L10,-20 L14,-8 Z', fill: '#fde047', stroke: '#92400e', 'stroke-width': '1.3', 'stroke-linejoin': 'round' }, winG);
         svgEl('text', { x: 0, y: 16, 'text-anchor': 'middle', fill: '#fef08a', 'font-size': '18px', 'font-weight': '900', 'letter-spacing': '0.06em', class: 'svg-display' }, winG).textContent = 'VITÓRIA';
 
-        // DERROTA Bottom-Left
+        // DERROTA / RESGATE Bottom-Left
         const loseSp = boardSpaces[MIN_POS];
-        const loseG = svgEl('g', { id: `plank-${MIN_POS}`, transform: `translate(${loseSp.x.toFixed(1)},${loseSp.y.toFixed(1)})` }, gLandmarks);
-        svgEl('circle', { cx: 0, cy: 0, r: 62, fill: '#ef4444', opacity: '0.18' }, loseG);
-        svgEl('rect', { x: -64, y: -32, width: 128, height: 64, rx: 14, fill: 'url(#cedarBridgeGrad)', stroke: '#3b0c06', 'stroke-width': '3', filter: 'url(#softShadow)' }, loseG);
-        svgEl('rect', { x: -57, y: -25, width: 114, height: 50, rx: 10, fill: '#7f1d1d', stroke: '#fca5a5', 'stroke-width': '2.2' }, loseG);
-        svgEl('circle', { cx: -9, cy: -13, r: 4.5, fill: '#facc15' }, loseG);
-        svgEl('circle', { cx: 9, cy: -13, r: 4.5, fill: '#facc15' }, loseG);
-        svgEl('rect', { x: -9.8, y: -16.5, width: 1.6, height: 7, rx: 0.7, fill: '#0f172a' }, loseG);
-        svgEl('rect', { x: 8.2, y: -16.5, width: 1.6, height: 7, rx: 0.7, fill: '#0f172a' }, loseG);
-        svgEl('text', { x: 0, y: 16, 'text-anchor': 'middle', fill: '#fee2e2', 'font-size': '18px', 'font-weight': '900', 'letter-spacing': '0.06em', class: 'svg-display' }, loseG).textContent = 'DERROTA';
+        svgEl('g', { id: `plank-${MIN_POS}`, transform: `translate(${loseSp.x.toFixed(1)},${loseSp.y.toFixed(1)})` }, gLandmarks);
+        updateNegEndpointSign();
+        initAmbientSwampGators();
       }
 
       /* ============================================================
@@ -5125,6 +5306,8 @@
         clearTimers();
         hideTableDiceOverlay();
         hideCardFlightLayer();
+        const rescueLayer = document.getElementById('layer-rescue-boat');
+        if (rescueLayer) rescueLayer.innerHTML = '';
         document.getElementById('modal-setup').classList.remove('open');
         document.getElementById('modal-card').classList.remove('open');
         document.getElementById('modal-guardian').classList.remove('open');
@@ -5154,6 +5337,7 @@
         build3DCubeFaces(document.getElementById('cube-3d-1'), spec.d1.slice(0, 6));
         build3DCubeFaces(document.getElementById('cube-3d-2'), spec.d2.slice(0, 6));
         document.getElementById('deck-count').textContent = state.deck.length;
+        updateNegEndpointSign();
         updateDiceLegend();
         createPawnSvgNodes();
         updateActiveBanner();
@@ -5201,7 +5385,7 @@
 
       function formatSigned(n) {
         if (n === MAX_POS) return 'VITÓRIA';
-        if (n === MIN_POS) return 'DERROTA';
+        if (n === MIN_POS) return state.noElimination ? 'RESGATE' : 'DERROTA';
         return n > 0 ? `+${n}` : `${n}`;
       }
       function formatSignedMath(n) { return n > 0 ? `+${n}` : `${n}`; }
@@ -5447,6 +5631,170 @@
           if (!n || Math.hypot(n.x - c.x, n.y - c.y) < 1) return Promise.resolve();
           return animateBonequinhoHop(p.id, c.x, c.y, 165, 12);
         }));
+      }
+
+      async function animateRescueBoatToZero(player) {
+        const myGen = state.matchGeneration;
+        const rescueLayer = document.getElementById('layer-rescue-boat');
+        const node = pawnNodes[player.id];
+        if (!rescueLayer || !node || shouldSkipAnim()) {
+          player.pos = 0;
+          layoutAllPawnsImmediate();
+          updateNumberLineMarkers();
+          updateScoreboard();
+          return;
+        }
+
+        const startX = node.x;
+        const startY = node.y;
+        const dockX = CENTER.x - 10;
+        const dockY = CENTER.y + 16;
+
+        rescueLayer.innerHTML = '';
+        const rippleGrp = svgEl('g', {}, rescueLayer);
+        const boatWrap = svgEl('g', { opacity: '0' }, rescueLayer);
+        const boatHull = svgEl('g', {}, boatWrap);
+
+        // Sombra na água
+        svgEl('ellipse', { cx: 2, cy: 13, rx: 32, ry: 12, fill: '#03152e', opacity: '0.42' }, boatHull);
+        // Marola frontal em V
+        const bowWave = svgEl('path', { d: 'M32,2 Q20,-12 -6,-15 M32,2 Q20,16 -6,19', fill: 'none', stroke: '#bae6fd', 'stroke-width': '2', 'stroke-linecap': 'round', opacity: '0.55' }, boatHull);
+        // Remo superior (atrás do casco)
+        const oarTop = svgEl('g', { transform: 'translate(-2, -10)' }, boatHull);
+        svgEl('line', { x1: 0, y1: 0, x2: -10, y2: -17, stroke: '#fef3c7', 'stroke-width': '2.4', 'stroke-linecap': 'round' }, oarTop);
+        svgEl('ellipse', { cx: -12, cy: -19, rx: 5.5, ry: 2.3, fill: '#f59e0b', stroke: '#78350f', 'stroke-width': '1', transform: 'rotate(-55 -12 -19)' }, oarTop);
+        // Casco de madeira do barquinho
+        svgEl('path', { d: 'M-28,-6 Q-32,2 -26,10 L14,12 Q28,9 34,2 Q28,-7 14,-10 L-26,-8 Z', fill: '#b45309', stroke: '#451a03', 'stroke-width': '2.2', 'stroke-linejoin': 'round' }, boatHull);
+        // Interior do barco
+        svgEl('path', { d: 'M-22,-3 Q-24,2 -20,7 L12,8 Q22,6 26,2 Q22,-3 12,-6 L-20,-5 Z', fill: '#78350f', stroke: '#92400e', 'stroke-width': '1.2' }, boatHull);
+        // Bancos de madeira
+        svgEl('rect', { x: -12, y: -5, width: 5, height: 13, rx: 1.5, fill: '#d97706', stroke: '#451a03', 'stroke-width': '1' }, boatHull);
+        svgEl('rect', { x: 4, y: -5.5, width: 5, height: 13.5, rx: 1.5, fill: '#d97706', stroke: '#451a03', 'stroke-width': '1' }, boatHull);
+        // Boia salva-vidas na proa
+        svgEl('circle', { cx: 18, cy: 1.5, r: 4.8, fill: 'none', stroke: '#f8fafc', 'stroke-width': '2.5' }, boatHull);
+        svgEl('circle', { cx: 18, cy: 1.5, r: 4.8, fill: 'none', stroke: '#ef4444', 'stroke-width': '2.5', 'stroke-dasharray': '3.5 4.2' }, boatHull);
+        // Remo inferior (na frente do casco)
+        const oarBot = svgEl('g', { transform: 'translate(-2, 11)' }, boatHull);
+        svgEl('line', { x1: 0, y1: 0, x2: -10, y2: 17, stroke: '#fef3c7', 'stroke-width': '2.4', 'stroke-linecap': 'round' }, oarBot);
+        svgEl('ellipse', { cx: -12, cy: 19, rx: 5.5, ry: 2.3, fill: '#f59e0b', stroke: '#78350f', 'stroke-width': '1', transform: 'rotate(55 -12 19)' }, oarBot);
+
+        // Garante que o peão fique acima do barquinho
+        if (node.g.parentNode) node.g.parentNode.appendChild(node.g);
+        node.bodyIdle.classList.remove('pawn-idle-bob');
+        node.halo.style.display = 'none';
+
+        const runPhase = (durationMs, onStep) => new Promise(resolve => {
+          let done = false;
+          let safety = null;
+          const finish = () => {
+            if (done) return;
+            done = true;
+            if (safety) { clearTimeout(safety); safety = null; }
+            untrack();
+            resolve();
+          };
+          const untrack = trackPendingResolver(finish);
+          if (shouldSkipAnim() || myGen !== state.matchGeneration) { finish(); return; }
+          safety = setTimeout(finish, durationMs + 500);
+          const t0 = performance.now();
+          function frame(now) {
+            if (done || myGen !== state.matchGeneration) { finish(); return; }
+            const t = Math.min(1, (now - t0) / durationMs);
+            onStep(t, now);
+            if (t < 1) trackRaf(frame);
+            else finish();
+          }
+          trackRaf(frame);
+        });
+
+        const spawnBoatRipple = (rx, ry) => {
+          const rw = svgEl('g', { transform: `translate(${rx.toFixed(1)},${ry.toFixed(1)})` }, rippleGrp);
+          svgEl('ellipse', { cx: 0, cy: 0, rx: 14, ry: 8, fill: 'none', stroke: '#bae6fd', 'stroke-width': '1.6', class: 'water-trail-ripple' }, rw);
+          state.activeTimers.push(setTimeout(() => { if (rw.parentNode) rw.remove(); }, 3700));
+        };
+
+        // 1) Barquinho chega ao cais de resgate
+        Sound.boatRescue();
+        const approachX = Math.max(28, startX - 66);
+        const approachY = Math.min(970, startY + 38);
+        await runPhase(540, (t) => {
+          const e = 1 - Math.pow(1 - t, 3);
+          const bx = approachX + (startX - approachX) * e;
+          const by = approachY + ((startY + 8) - approachY) * e;
+          const oarAng = Math.sin(t * Math.PI * 3) * 22;
+          oarTop.setAttribute('transform', `translate(-2, -10) rotate(${oarAng.toFixed(1)})`);
+          oarBot.setAttribute('transform', `translate(-2, 11) rotate(${(-oarAng).toFixed(1)})`);
+          boatWrap.setAttribute('opacity', Math.min(1, t * 2.4).toFixed(2));
+          boatWrap.setAttribute('transform', `translate(${bx.toFixed(1)},${by.toFixed(1)}) rotate(-24)`);
+        });
+        if (myGen !== state.matchGeneration) { rescueLayer.innerHTML = ''; return; }
+        spawnBoatRipple(startX, startY + 12);
+
+        // 2) Peão pula para dentro do barquinho
+        await animateBonequinhoHop(player.id, startX - 2, startY + 2, 280, 26);
+        if (myGen !== state.matchGeneration) { rescueLayer.innerHTML = ''; return; }
+        node.groundShadow.setAttribute('opacity', '0');
+
+        // 3) Barquinho navega suavemente pelo pântano levando o personagem até o 0
+        const p0 = { x: startX, y: startY + 8 };
+        const p1 = { x: startX + (dockX - startX) * 0.34 + 54, y: startY + (dockY - startY) * 0.22 + 36 };
+        const p2 = { x: startX + (dockX - startX) * 0.72 + 28, y: startY + (dockY - startY) * 0.76 + 22 };
+        const p3 = { x: dockX, y: dockY };
+        const evalBezier = (u) => {
+          const m = 1 - u;
+          return {
+            x: m*m*m*p0.x + 3*m*m*u*p1.x + 3*m*u*u*p2.x + u*u*u*p3.x,
+            y: m*m*m*p0.y + 3*m*m*u*p1.y + 3*m*u*u*p2.y + u*u*u*p3.y
+          };
+        };
+
+        let lastRippleAt = 0;
+        await runPhase(1550, (t, now) => {
+          const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+          const cur = evalBezier(e);
+          const ahead = evalBezier(Math.min(1, e + 0.02));
+          const ang = Math.atan2(ahead.y - cur.y, ahead.x - cur.x) * 180 / Math.PI;
+          const bob = Math.sin(t * Math.PI * 10) * 2.2;
+          const oarAng = Math.sin(t * Math.PI * 12) * 28;
+
+          oarTop.setAttribute('transform', `translate(-2, -10) rotate(${oarAng.toFixed(1)})`);
+          oarBot.setAttribute('transform', `translate(-2, 11) rotate(${(-oarAng).toFixed(1)})`);
+          bowWave.setAttribute('opacity', (0.35 + Math.sin(t * Math.PI * 12) * 0.2).toFixed(2));
+          boatWrap.setAttribute('transform', `translate(${cur.x.toFixed(1)},${(cur.y + bob).toFixed(1)}) rotate(${(ang * 0.55).toFixed(1)})`);
+
+          // Peão navega sentado dentro do barco
+          node.x = cur.x - 2;
+          node.y = cur.y - 6 + bob;
+          node.g.setAttribute('transform', `translate(${node.x.toFixed(1)},${node.y.toFixed(1)})`);
+
+          if (now - lastRippleAt > 180) {
+            lastRippleAt = now;
+            const rad = ang * Math.PI / 180;
+            spawnBoatRipple(cur.x - Math.cos(rad) * 26, cur.y - Math.sin(rad) * 26 + 4);
+          }
+        });
+        if (myGen !== state.matchGeneration) { rescueLayer.innerHTML = ''; return; }
+
+        // 4) Desembarque na ilha central (casa 0)
+        player.pos = 0;
+        const coords = computeTargetPositions();
+        const dest = coords[player.id] || { x: CENTER.x, y: CENTER.y };
+        Sound.step(1, 3);
+        await animateBonequinhoHop(player.id, dest.x, dest.y, 290, 24);
+        if (myGen !== state.matchGeneration) { rescueLayer.innerHTML = ''; return; }
+        spawnStepRipple(dest.x, dest.y);
+        spawnBoardFloatText(0, '🚣 RESGATE → 0', '#0284c7');
+
+        // 5) Barquinho se afasta suavemente e desaparece
+        await runPhase(380, (t) => {
+          const e = t * t;
+          boatWrap.setAttribute('transform', `translate(${(dockX - 28 * e).toFixed(1)},${(dockY + 24 * e).toFixed(1)}) rotate(-18)`);
+          boatWrap.setAttribute('opacity', (1 - t).toFixed(2));
+        });
+        rescueLayer.innerHTML = '';
+        layoutAllPawnsImmediate();
+        updateNumberLineMarkers();
+        updateScoreboard();
       }
 
       /* ============================================================
@@ -5939,13 +6287,11 @@
         if (state.noElimination) {
           player.falls += 1;
           player.hearts = 3;
-          player.pos = 0;
-          addLog(`💔 <strong>${escapeHtml(player.name)}</strong> zerou os corações e foi resgatado à casa <strong>0 (INÍCIO)</strong> (-3 pts)!`, '#dc2626');
-          showToast(`💔 Sem corações! ${player.name} voltou ao INÍCIO (0) com 3 ❤️.`);
-          layoutAllPawnsImmediate();
-          updateNumberLineMarkers();
-          updateScoreboard();
-          await wait(700);
+          addLog(`🚣 <strong>${escapeHtml(player.name)}</strong> zerou os corações e o barquinho de resgate trouxe de volta à casa <strong>0 (INÍCIO)</strong> (-3 pts)!`, '#0284c7');
+          showToast(`🚣 Sem corações! O barquinho levou ${player.name} ao INÍCIO (0) com 3 ❤️.`);
+          await animateRescueBoatToZero(player);
+          if (myGen !== state.matchGeneration) return;
+          await wait(320);
           if (myGen !== state.matchGeneration) return;
           await advanceTurn();
         } else {
@@ -6400,19 +6746,17 @@
 
         if (player.pos <= MIN_POS) {
           player.pos = MIN_POS;
-          Sound.defeat();
 
           if (state.noElimination) {
             player.falls += 1;
-            addLog(`🌊 <strong>${escapeHtml(player.name)}</strong> caiu em <strong>DERROTA</strong>, mas foi resgatado à casa <strong>0</strong> (-3 pts)!`, '#ea580c');
-            showToast(`🛟 Resgate! ${player.name} voltou ao INÍCIO (0) e segue no jogo!`);
-            await wait(450);
-            player.pos = 0;
-            layoutAllPawnsImmediate();
-            updateNumberLineMarkers();
-            updateScoreboard();
+            addLog(`🚣 <strong>${escapeHtml(player.name)}</strong> chegou ao cais <strong>RESGATE</strong> e o barquinho trouxe de volta à casa <strong>0</strong> (-3 pts)!`, '#0284c7');
+            showToast(`🚣 Resgate! O barquinho está levando ${player.name} de volta ao 0!`);
+            await wait(240);
+            await animateRescueBoatToZero(player);
             return false;
           }
+
+          Sound.defeat();
 
           player.eliminated = true;
           addLog(`💀 <strong>${escapeHtml(player.name)}</strong> caiu na casa <strong>DERROTA</strong>!`, '#dc2626');
@@ -6863,6 +7207,8 @@
         clearTimers();
         hideTableDiceOverlay();
         hideCardFlightLayer();
+        const rescueLayer = document.getElementById('layer-rescue-boat');
+        if (rescueLayer) rescueLayer.innerHTML = '';
         document.getElementById('modal-setup').classList.remove('open');
         document.getElementById('modal-victory').classList.remove('open');
         document.getElementById('modal-card').classList.remove('open');
@@ -6882,6 +7228,7 @@
         const spec = getCurrentDiceSpec();
         build3DCubeFaces(document.getElementById('cube-3d-1'), spec.d1.slice(0, 6));
         build3DCubeFaces(document.getElementById('cube-3d-2'), spec.d2.slice(0, 6));
+        updateNegEndpointSign();
         updateDiceLegend();
 
         state.players = cfg.playerSpecs.map((ps, i) => {
@@ -7615,13 +7962,6 @@
       applyDeviceMode(state.deviceMode);
       bindEvents();
     })();
-  </script>
-  <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', function () {
-        navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function () {});
-      });
-    }
   </script>
 </body>
 </html>
