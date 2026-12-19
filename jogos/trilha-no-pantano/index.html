@@ -2251,6 +2251,7 @@
         <div class="card-action-btns">
           <button id="card-apply-btn" class="btn-primary" type="button" style="width:100%;">Aplicar Agora</button>
           <button id="card-hold-btn" class="btn-ghost" type="button" style="width:100%;justify-content:center;display:none;">🎒 Guardar na Mão (Usar Depois)</button>
+          <button id="card-discard-btn" class="btn-ghost" type="button" style="width:100%;justify-content:center;display:none;">🗑️ Descartar Carta</button>
         </div>
       </div>
     </div>
@@ -2410,11 +2411,15 @@
       ];
 
       const SPECIAL_SPACES = {
+        3:    { icon: 'snake',  label: 'Casa Especial (+3)' },
         6:    { icon: 'dice',   label: 'Casa Especial (+6)' },
+        9:    { icon: 'bridge', label: 'Casa Especial (+9)' },
         12:   { icon: 'snake',  label: 'Casa Especial (+12)' },
         18:   { icon: 'gator',  label: 'Casa Especial (+18)' },
         26:   { icon: 'bridge', label: 'Casa Especial (+26)' },
+        '-3':  { icon: 'dice',   label: 'Casa Especial (-3)' },
         '-6':  { icon: 'gator',  label: 'Casa Especial (-6)' },
+        '-9':  { icon: 'gator',  label: 'Casa Especial (-9)' },
         '-12': { icon: 'dice',   label: 'Casa Especial (-12)' },
         '-20': { icon: 'snake',  label: 'Casa Especial (-20)' },
         '-26': { icon: 'bridge', label: 'Casa Especial (-26)' }
@@ -5482,11 +5487,11 @@
         return a;
       }
 
-      function buildDeckIds() {
+      function buildDeckIds(tacticalMode = state.tacticalMode) {
         const full = [];
-        // 7 cópias de cada carta comum (49) + 1 cópia de cada carta rara (4) = 53 cartas (~1 em 50 cada rara!)
         CARD_TYPES.forEach(card => {
-          const copies = card.rare ? 1 : 7;
+          if (!tacticalMode && card.id === 'amulet') return;
+          const copies = card.rare ? 3 : 4;
           for (let c = 0; c < copies; c++) full.push(card.id);
         });
         return shuffle(full);
@@ -5505,7 +5510,7 @@
           return getCardById(forcedId);
         }
         if (state.deck.length === 0) {
-          state.deck = buildDeckIds();
+          state.deck = buildDeckIds(state.tacticalMode);
           showToast('🃏 Baralho embaralhado novamente!');
         }
         const id = state.deck.pop();
@@ -6339,12 +6344,12 @@
           if (state.phase !== 'rolling') return true;
 
           // Amulet Reroll Opportunity (for local human who has at least 1 amulet charge!)
-          if ((player.amulets || 0) > 0 && !player.isBot && !remotePayload && isLocalTurn()) {
+          if (state.tacticalMode && (player.amulets || 0) > 0 && !player.isBot && !remotePayload && isLocalTurn()) {
             openAmuletChoice(d1, d2);
             return true;
           }
           // In Online mode, wait if it's remote player's turn and they still have amulet (they'll send CONFIRM_ROLL or REROLL!)
-          if (state.online.active && (player.amulets || 0) > 0 && remotePayload) {
+          if (state.online.active && state.tacticalMode && (player.amulets || 0) > 0 && remotePayload) {
             state.phase = 'reroll_choice';
             updateActiveBanner();
             document.getElementById('calc-box').innerHTML = `<div class="calc-placeholder">${escapeHtml(player.name)} decidindo se usa o Amuleto...</div>`;
@@ -6459,7 +6464,61 @@
           return;
         }
 
-        // Classic mode or Bot
+        // Bot no Modo Desafio (75% de chance de acertar de 1ª, com mesmos bônus e corações do humano)
+        if (state.challengeMode && player.isBot) {
+          const botHit = Math.random() < 0.75;
+          player.totalChallenges += 1;
+          if (botHit) {
+            let bonusDelta = 0;
+            if (sum > 0) {
+              bonusDelta += 1;
+              addLog(`✅ <strong>${escapeHtml(player.name)}</strong> acertou de 1ª a conta positiva: <strong>+1 casa</strong>!`, '#15803d');
+            } else if (sum < 0) {
+              const halvedLoss = Math.floor(Math.abs(sum) / 2);
+              bonusDelta += Math.abs(sum) - halvedLoss;
+              addLog(`🛡️ <strong>${escapeHtml(player.name)}</strong> acertou de 1ª a conta negativa: prejuízo de ${formatSignedMath(sum)} reduzido para <strong>${formatSignedMath(-halvedLoss)}</strong>.`, '#15803d');
+            }
+            player.correctFirst += 1;
+            player.streak += 1;
+            if (player.streak > 0 && player.streak % 3 === 0) {
+              bonusDelta += 1;
+              player.shield = true;
+              Sound.shield();
+              showToast(`🔥 Combo 3×! +1 casa bônus e Escudo 🛡️ para ${player.name}!`);
+              addLog(`🔥 <strong>${escapeHtml(player.name)}</strong> fez 3 acertos seguidos: <strong>+1 casa</strong> e <strong>Escudo 🛡️</strong>!`, '#15803d');
+            }
+            if (player.pos <= -18) {
+              bonusDelta += 1;
+              showToast(`🌿 Cipó de Resgate! +1 casa extra para ${player.name}!`);
+              addLog(`🌿 <strong>${escapeHtml(player.name)}</strong> ativou o <strong>Cipó de Resgate (+1)</strong>!`, '#16a34a');
+            }
+            updateScoreboard();
+            showCalculationBox(
+              d1, d2, sum, player.pos,
+              Math.max(MIN_POS, Math.min(MAX_POS, player.pos + sum + bonusDelta)),
+              bonusDelta > 0 ? `+${bonusDelta} bônus!` : ''
+            );
+            await wait(420);
+            if (myGen !== state.matchGeneration || state.phase === 'gameover' || state.phase === 'setup') return;
+            await resolveRollMovement(d1, d2, sum, bonusDelta, isRemote);
+            return;
+          } else {
+            player.streak = 0;
+            player.errors += 1;
+            if (state.heartsMode) {
+              player.hearts = Math.max(0, player.hearts - 1);
+              updateScoreboard();
+              if (player.hearts <= 0) {
+                await handleHeartsDepleted(player);
+                return;
+              }
+            } else {
+              updateScoreboard();
+            }
+          }
+        }
+
+        // Classic mode or Bot (without challenge bonus)
         showCalculationBox(d1, d2, sum, player.pos, Math.max(MIN_POS, Math.min(MAX_POS, player.pos + sum)));
         await wait(420);
         if (myGen !== state.matchGeneration || state.phase === 'gameover' || state.phase === 'setup') return;
@@ -6603,8 +6662,9 @@
           player.falls += 1;
           player.hearts = 3;
           if (player.pos > 0) {
-            addLog(`🚣 <strong>${escapeHtml(player.name)}</strong> zerou os corações no lado positivo e o barquinho trouxe de volta à casa <strong>0 (INÍCIO)</strong> (-3 pts)!`, '#0284c7');
-            showToast(`💔 Sem corações! O barquinho levou ${player.name} de volta ao INÍCIO (0) com 3 ❤️.`);
+            player.skipTurns = (player.skipTurns || 0) + 1;
+            addLog(`🚣 <strong>${escapeHtml(player.name)}</strong> zerou os corações no lado positivo, foi resgatado pelo barquinho à casa <strong>0 (INÍCIO)</strong> (-3 pts) e ficará <strong>1 rodada sem jogar</strong>!`, '#0284c7');
+            showToast(`💔 Sem corações! O barquinho levou ${player.name} ao INÍCIO (0) com 3 ❤️ (perde 1 rodada).`);
             await animateRescueBoatToZero(player);
           } else {
             const targetNeg = Math.max(MIN_POS + 1, player.pos - 4);
@@ -6832,26 +6892,30 @@
 
         const applyBtn = document.getElementById('card-apply-btn');
         const holdBtn = document.getElementById('card-hold-btn');
+        const discardBtn = document.getElementById('card-discard-btn');
         const canControl = isLocalTurn() && !isRemote;
 
-        // Target picker para cartas que afetam outro competidor
+        // Target picker para cartas que afetam outro competidor (ou autoalvo no Espelho das Águas)
         const pickerEl = document.getElementById('card-target-picker');
         const targetListEl = document.getElementById('card-target-list');
         const targetLabelEl = document.getElementById('card-target-label');
         if (pickerEl && targetListEl) {
-          const targets = card.needsTarget ? getEligibleTargets(player) : [];
+          const rivals = card.needsTarget ? getEligibleTargets(player) : [];
+          const targets = (card.effectType === 'mirror_target') ? [...rivals, player] : rivals;
           if (card.needsTarget && targets.length > 0) {
             pickerEl.classList.add('active');
             targetLabelEl.textContent = targets.length > 1
-              ? (canControl ? 'Escolha o adversário alvo:' : 'Adversários possíveis:')
+              ? (canControl ? 'Escolha o alvo:' : 'Alvos possíveis:')
               : 'Adversário alvo:';
             targetListEl.innerHTML = '';
             targets.forEach(t => {
+              const isSelf = t.id === player.id;
               const btn = document.createElement('button');
               btn.type = 'button';
               btn.className = `target-chip-btn${state.pendingCard.targetId === t.id ? ' selected' : ''}`;
               btn.disabled = !canControl;
-              btn.innerHTML = `<span class="target-chip-dot" style="background:${t.fill}"></span><span>${escapeHtml(t.name)} (${formatSigned(t.pos)})${t.shield ? ' 🛡️' : ''}</span>`;
+              const labelName = isSelf ? 'Você' : escapeHtml(t.name);
+              btn.innerHTML = `<span class="target-chip-dot" style="background:${t.fill}"></span><span>${labelName} (${formatSigned(t.pos)})${(!isSelf && t.shield) ? ' 🛡️' : ''}</span>`;
               btn.addEventListener('click', () => {
                 if (!state.pendingCard || !canControl) return;
                 state.pendingCard.targetId = t.id;
@@ -6873,6 +6937,9 @@
 
         const canHold = canControl && state.tacticalMode && card.holdable && !player.heldCardId;
         holdBtn.style.display = canHold ? 'inline-flex' : 'none';
+        if (discardBtn) {
+          discardBtn.style.display = (canControl && card.needsTarget) ? 'inline-flex' : 'none';
+        }
 
         await animateCardDrawFromDeck(card, player, myCardToken);
         // Guard against zombie modal: if card was already held/applied or match restarted, NEVER open modal!
@@ -6893,7 +6960,31 @@
         hideCardFlightLayer();
 
         if (player.isBot) {
-          state.activeTimers.push(setTimeout(() => applyPendingCard('apply', false), 1550));
+          state.activeTimers.push(setTimeout(() => {
+            if (!state.pendingCard || state.phase !== 'card') return;
+            const rivals = getEligibleTargets(player);
+            if (card.effectType === 'swap_target') {
+              const ahead = rivals.filter(t => t.pos > player.pos);
+              if (ahead.length === 0) {
+                applyPendingCard('discard', false);
+                return;
+              }
+              ahead.sort((a, b) => (b.pos - a.pos) || ((a.shield ? 1 : 0) - (b.shield ? 1 : 0)));
+              state.pendingCard.targetId = ahead[0].id;
+            } else if (card.effectType === 'mirror_target') {
+              const posRivals = rivals.filter(t => t.pos > 0);
+              if (posRivals.length > 0) {
+                posRivals.sort((a, b) => ((a.shield ? 1 : 0) - (b.shield ? 1 : 0)) || (b.pos - a.pos));
+                state.pendingCard.targetId = posRivals[0].id;
+              } else if (player.pos < 0) {
+                state.pendingCard.targetId = player.id;
+              } else {
+                applyPendingCard('discard', false);
+                return;
+              }
+            }
+            applyPendingCard('apply', false);
+          }, 1550));
         }
       }
 
@@ -6922,6 +7013,16 @@
             player.heldCardId = card.id;
             addLog(`🎒 <strong>${escapeHtml(player.name)}</strong> guardou a carta <strong>${card.title}</strong> na mão!`, '#d97706');
             showToast(`🎒 ${player.name} guardou ${card.title} para usar depois!`);
+            updateScoreboard();
+            await wait(240);
+            if (myGen !== state.matchGeneration) return true;
+            await advanceTurn();
+            return true;
+          }
+
+          if (mode === 'discard') {
+            addLog(`🗑️ <strong>${escapeHtml(player.name)}</strong> descartou a carta <strong>${card.title}</strong>.`, '#64748b');
+            showToast(`🗑️ ${player.name} descartou ${card.title}.`);
             updateScoreboard();
             await wait(240);
             if (myGen !== state.matchGeneration) return true;
@@ -7060,7 +7161,9 @@
           if (myGen !== state.matchGeneration) return;
           await advanceTurn();
         } else if (card.needsTarget) {
-          const target = (typeof targetId === 'number' ? state.players.find(p => p.id === targetId && !p.eliminated) : null) || pickDefaultTarget(player);
+          const target = (card.effectType === 'mirror_target' && targetId === player.id)
+            ? player
+            : ((typeof targetId === 'number' ? state.players.find(p => p.id === targetId && !p.eliminated) : null) || pickDefaultTarget(player));
           if (!target) {
             await wait(240);
             if (myGen !== state.matchGeneration) return;
@@ -7068,8 +7171,8 @@
             return;
           }
 
-          // Escudo do adversário bloqueia cartas de ataque!
-          if (target.shield) {
+          // Escudo do adversário bloqueia cartas de ataque (mas não bloqueia auto-espelhamento)!
+          if (target.shield && target.id !== player.id) {
             target.shield = false;
             Sound.shield();
             addLog(`🛡️ O <strong>Escudo</strong> de <strong>${escapeHtml(target.name)}</strong> bloqueou a carta rara <strong>${card.title}</strong> de ${escapeHtml(player.name)}!`, '#15803d');
@@ -7224,10 +7327,12 @@
 
           if (state.noElimination) {
             player.falls += 1;
-            addLog(`🚣 <strong>${escapeHtml(player.name)}</strong> chegou ao cais <strong>RESGATE</strong> e o barquinho trouxe de volta à casa <strong>0</strong> (-3 pts)!`, '#0284c7');
-            showToast(`🚣 Resgate! O barquinho está levando ${player.name} de volta ao 0!`);
+            player.skipTurns = (player.skipTurns || 0) + 1;
+            addLog(`🚣 <strong>${escapeHtml(player.name)}</strong> chegou ao cais <strong>RESGATE</strong>, o barquinho trouxe de volta à casa <strong>0</strong> (-3 pts) e ficará <strong>1 rodada sem jogar</strong>!`, '#0284c7');
+            showToast(`🚣 Resgate! O barquinho levou ${player.name} ao 0 (perde 1 rodada).`);
             await wait(240);
             await animateRescueBoatToZero(player);
+            updateScoreboard();
             return false;
           }
 
@@ -7318,8 +7423,8 @@
             updateActiveBanner();
             updateScoreboard();
             layoutAllPawnsImmediate();
-            showToast(`🪵 Ponte quebrada! ${nextPlayer.name} ficou esta rodada sem jogar.`);
-            addLog(`⏭️ <strong>${escapeHtml(nextPlayer.name)}</strong> cumpriu a penalidade da Ponte Quebrada.`, '#64748b');
+            showToast(`⏭️ ${nextPlayer.name} ficou esta rodada sem jogar.`);
+            addLog(`⏭️ <strong>${escapeHtml(nextPlayer.name)}</strong> ficou esta rodada sem jogar.`, '#64748b');
             await wait(850);
             if (myGen !== state.matchGeneration || state.phase === 'gameover') return;
             continue;
@@ -7661,14 +7766,15 @@
       }
 
       function gatherGameConfig(playerSpecs) {
+        const tacticalMode = document.getElementById('tactical-mode-toggle').checked;
         return {
           diceType: state.diceType,
           roundLimit: state.roundLimit,
           challengeMode: document.getElementById('challenge-mode-toggle').checked,
           heartsMode: document.getElementById('hearts-mode-toggle').checked,
           noElimination: document.getElementById('no-elim-toggle').checked,
-          tacticalMode: document.getElementById('tactical-mode-toggle').checked,
-          deckIds: buildDeckIds(),
+          tacticalMode,
+          deckIds: buildDeckIds(tacticalMode),
           playerSpecs
         };
       }
@@ -8235,6 +8341,7 @@
         document.getElementById('btn-confirm-move').addEventListener('click', () => confirmRollWithoutReroll(false));
         document.getElementById('card-apply-btn').addEventListener('click', () => applyPendingCard('apply', false));
         document.getElementById('card-hold-btn').addEventListener('click', () => applyPendingCard('hold', false));
+        document.getElementById('card-discard-btn').addEventListener('click', () => applyPendingCard('discard', false));
         document.getElementById('held-card-btn').addEventListener('click', () => useHeldCard(false));
         document.getElementById('guardian-submit').addEventListener('click', () => { if (pendingGuardianResolve) pendingGuardianResolve(); });
         document.getElementById('guardian-answer').addEventListener('keydown', e => { if (e.key === 'Enter' && pendingGuardianResolve) pendingGuardianResolve(); });
