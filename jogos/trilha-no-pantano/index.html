@@ -2268,6 +2268,7 @@
           <ul>
             <li><strong>Amuleto 1×:</strong> rerrole 1 dos dois dados uma vez por partida para virar uma jogada!</li>
             <li><strong>Guardar Carta:</strong> guarde até 1 carta positiva na mão para usar antes de rolar em um turno futuro.</li>
+            <li><strong>Recompensa da Conta:</strong> acertou uma conta de resultado positivo? Ganha <strong>+1 casa</strong>. Acertou uma conta negativa? O prejuízo cai <strong>pela metade</strong> (arredondando a seu favor: −5 vira −2).</li>
             <li><strong>Combo de 3 Acertos:</strong> no Desafio Matemático, 3 acertos seguidos de 1ª dão <strong>+1 casa bônus</strong> e um <strong>Escudo 🛡️</strong> contra o próximo Jacaré ou Ponte Quebrada!</li>
             <li><strong>Cipó de Resgate:</strong> abaixo de <code>-18</code>, acertar o desafio de 1ª rende <code>+1</code> casa extra de recuperação.</li>
             <li><strong>Portão da Vitória:</strong> no Desafio, chegar à VITÓRIA com precisão abaixo de 70% ativa 1 conta final do Guardião da Ponte.</li>
@@ -3423,8 +3424,10 @@
       const OnlineNet = (() => {
         const PREFIX = 'trilha-pantano-sala-';
         const STORAGE_KEY = 'trilha_pantano_online_session_v2';
+        const IDENTITY_MAP_KEY = 'trilha_pantano_room_identities_v1';
+        const PLAYER_NAME_KEY = 'trilha_pantano_player_name_v1';
         const TOKEN_KEY = 'trilha_pantano_ptoken_v1';
-        const SESSION_TTL_MS = 4 * 60 * 60 * 1000;
+        const SESSION_TTL_MS = 6 * 60 * 60 * 1000;
         const MAX_ONLINE_PLAYERS = 4;
 
         function getOrCreateToken() {
@@ -3438,6 +3441,44 @@
           } catch (_) {
             return 'p-' + Math.random().toString(36).slice(2, 10);
           }
+        }
+
+        function saveLastName(name) {
+          const clean = String(name || '').trim().slice(0, 18);
+          if (!clean) return;
+          try { localStorage.setItem(PLAYER_NAME_KEY, clean); } catch (_) {}
+        }
+
+        function getLastName() {
+          try { return (localStorage.getItem(PLAYER_NAME_KEY) || '').trim().slice(0, 18); } catch (_) { return ''; }
+        }
+
+        function saveRoomIdentity(roomCode, data) {
+          const code = String(roomCode || '').trim().toUpperCase();
+          if (!code) return;
+          try {
+            const raw = localStorage.getItem(IDENTITY_MAP_KEY);
+            const map = raw ? JSON.parse(raw) : {};
+            const now = Date.now();
+            Object.keys(map).forEach(k => {
+              if (!map[k] || now - (map[k].savedAt || 0) > SESSION_TTL_MS) delete map[k];
+            });
+            map[code] = { ...data, savedAt: now };
+            localStorage.setItem(IDENTITY_MAP_KEY, JSON.stringify(map));
+          } catch (_) {}
+        }
+
+        function getRoomIdentity(roomCode) {
+          const code = String(roomCode || '').trim().toUpperCase();
+          if (!code) return null;
+          try {
+            const raw = localStorage.getItem(IDENTITY_MAP_KEY);
+            if (!raw) return null;
+            const map = JSON.parse(raw);
+            const entry = map && map[code];
+            if (!entry || Date.now() - (entry.savedAt || 0) > SESSION_TTL_MS) return null;
+            return entry;
+          } catch (_) { return null; }
         }
 
         let myToken = getOrCreateToken();
@@ -3581,13 +3622,16 @@
           heartbeatTimer = setInterval(() => {
             if (!state.online.active || !state.online.connected) return;
             sendRaw({ type: 'PING', ts: Date.now() });
-            if (state.online.role === 'guest' && Date.now() - lastPongAt > 15000 && hostConn && !bc) {
+            if (state.online.role === 'guest' && hostConn && Date.now() - lastPongAt > 11000) {
+              const dead = hostConn;
+              hostConn = null;
+              try { dead.close(); } catch (_) {}
               state.online.connected = false;
               setPill(`🔴 Reconectar · ${state.online.roomCode}`, 'offline');
-              showToast('⚠️ Conexão instável. Clique em Reconectar ou aguarde...');
+              showToast('⚠️ Conexão com o Anfitrião caiu. Reconectando...');
               scheduleAutoReconnect();
             }
-          }, 5000);
+          }, 4000);
         }
 
         function sendToConn(c, payload) {
@@ -3624,18 +3668,26 @@
         function saveSession(snapshot) {
           if (!state.online.active || !state.online.roomCode) return;
           try {
+            const resolvedName = state.online.myName || (state.players[state.online.localPlayerIdx]?.name || 'Explorador');
             const payload = {
               roomCode: state.online.roomCode,
               role: state.online.role,
               localPlayerIdx: state.online.localPlayerIdx,
               playerToken: myToken,
-              myName: state.online.myName || (state.players[state.online.localPlayerIdx]?.name || 'Explorador'),
+              myName: resolvedName,
               lobbyPlayers: state.online.lobbyPlayers || [],
               stateSeq: state.stateSeq,
               snapshot,
               savedAt: Date.now()
             };
             localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+            saveRoomIdentity(state.online.roomCode, {
+              token: myToken,
+              slotIdx: state.online.localPlayerIdx,
+              name: resolvedName,
+              role: state.online.role
+            });
+            saveLastName(resolvedName);
           } catch (_) {}
         }
 
@@ -3655,6 +3707,18 @@
 
         function clearSession() {
           try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+        }
+
+        function closePeerGracefully() {
+          // Called on pagehide/beforeunload: notify peers immediately & release PeerJS ID WITHOUT erasing localStorage!
+          try {
+            if (state.online.active && state.online.role === 'guest' && hostConn && hostConn.open) {
+              hostConn.send({ type: 'GUEST_BYE', _mid: `bye-${Date.now()}`, _senderToken: myToken });
+            } else if (state.online.active && state.online.role === 'host') {
+              broadcastFromHost({ type: 'HOST_BYE', _mid: `hbye-${Date.now()}`, _senderToken: myToken }, null);
+            }
+          } catch (_) {}
+          try { if (peer && !peer.destroyed) peer.destroy(); } catch (_) {}
         }
 
         function cleanup(preserveStorage = false) {
@@ -3680,6 +3744,31 @@
           if (!preserveStorage) clearSession();
         }
 
+        function markGuestSeen(sourceConn, senderToken) {
+          const now = Date.now();
+          let matchedSlot = -1;
+          if (sourceConn) {
+            guestConns.forEach((connVal, slot) => { if (connVal === sourceConn) matchedSlot = slot; });
+          }
+          if (matchedSlot >= 0 && state.online.lobbyPlayers[matchedSlot]) {
+            state.online.lobbyPlayers[matchedSlot].lastSeenAt = now;
+            return;
+          }
+          if (senderToken) {
+            const entry = state.online.lobbyPlayers.find(p => p.token === senderToken);
+            if (entry) entry.lastSeenAt = now;
+          }
+        }
+
+        function isSlotReclaimable(p) {
+          if (!p || p.slotIdx <= 0) return false;
+          if (p.connected === false) return true;
+          const conn = guestConns.get(p.slotIdx);
+          if (!conn || !conn.open) return true;
+          // Half-open dead WebRTC socket (phone killed without TCP FIN): silent > 10s
+          return Boolean(p.lastSeenAt && (Date.now() - p.lastSeenAt > 10000));
+        }
+
         function hostBroadcastLobby() {
           const list = state.online.lobbyPlayers.map(p => ({
             slotIdx: p.slotIdx, name: p.name, token: p.token, peerId: p.peerId || '', connected: p.connected !== false
@@ -3694,22 +3783,104 @@
           if (activeOnLobbyChange) activeOnLobbyChange(list);
         }
 
-        function hostAssignOrReconnectPlayer(data, sourceConn) {
+        function hostAssignOrReconnectPlayer(data, sourceConn, probedAlready = false) {
           const tok = data.token || data._senderToken || ('g-' + Math.random().toString(36).slice(2, 8));
           const pName = (data.name || 'Explorador').trim().slice(0, 18);
           const pPeerId = data.peerId || '';
+          const now = Date.now();
           let existing = state.online.lobbyPlayers.find(p => p.token === tok);
 
           if (!existing && typeof data.preferredSlotIdx === 'number' && data.preferredSlotIdx > 0 && state.online.lobbyPlayers[data.preferredSlotIdx]) {
-            existing = state.online.lobbyPlayers[data.preferredSlotIdx];
-            existing.token = tok;
+            const cand = state.online.lobbyPlayers[data.preferredSlotIdx];
+            if (!state.online.gameInitialized || isSlotReclaimable(cand) || cand.token === tok) {
+              existing = cand;
+              existing.token = tok;
+            }
+          }
+
+          // Zero-memory recovery during active match (e.g. browser closed & storage wiped / different browser):
+          if (!existing && state.online.gameInitialized) {
+            const reclaimable = state.online.lobbyPlayers.filter(p => isSlotReclaimable(p));
+
+            // If Host thinks all guests are still open, actively PING-probe for 1.5s to catch force-killed/half-open browsers!
+            if (reclaimable.length === 0 && !probedAlready) {
+              const probeTs = Date.now();
+              guestConns.forEach(c => {
+                if (c !== sourceConn && c && c.open) {
+                  sendToConn(c, { type: 'PING', ts: probeTs, _mid: `probe-${probeTs}-${Math.random()}`, _senderToken: myToken });
+                }
+              });
+              setTimeout(() => {
+                if (!state.online.active || state.online.role !== 'host') return;
+                state.online.lobbyPlayers.forEach(p => {
+                  if (p.slotIdx > 0 && p.connected !== false && (p.lastSeenAt || 0) < probeTs) {
+                    p.connected = false;
+                  }
+                });
+                hostAssignOrReconnectPlayer(data, sourceConn, true);
+              }, 1450);
+              return -3;
+            }
+
+            const lowerName = pName.toLowerCase();
+            const isGeneric = !lowerName || lowerName === 'explorador' || lowerName === 'convidado' || lowerName === 'jogador';
+
+            // 1. Match by exact player name among disconnected/stale guest slots
+            if (!isGeneric && reclaimable.length > 0) {
+              const byName = reclaimable.find(p => {
+                const liveName = (state.players[p.slotIdx]?.name || p.name || '').trim().toLowerCase();
+                return liveName === lowerName;
+              });
+              if (byName) {
+                existing = byName;
+                existing.token = tok;
+              }
+            }
+
+            // 2. If exactly ONE guest slot is absent, reclaim it automatically!
+            if (!existing && reclaimable.length === 1) {
+              existing = reclaimable[0];
+              existing.token = tok;
+            }
+
+            // 3. If 2+ guest slots are absent, let the returning player tap which explorer they were!
+            if (!existing && reclaimable.length > 1) {
+              const choicePayload = {
+                type: 'RECLAIM_SLOT_CHOICE',
+                targetToken: tok,
+                roomCode: state.online.roomCode,
+                slots: reclaimable.map(p => ({
+                  slotIdx: p.slotIdx,
+                  name: state.players[p.slotIdx]?.name || p.name,
+                  colorName: PLAYER_PRESETS[p.slotIdx]?.colorName || `Jogador ${p.slotIdx + 1}`,
+                  fill: PLAYER_PRESETS[p.slotIdx]?.fill || '#16a34a',
+                  pos: state.players[p.slotIdx]?.pos ?? 0
+                })),
+                _mid: `reclaim-${now}-${Math.random().toString(36).slice(2, 6)}`,
+                _senderToken: myToken
+              };
+              if (sourceConn) sendToConn(sourceConn, choicePayload);
+              else if (bc) bc.postMessage(choicePayload);
+              return -2;
+            }
           }
 
           if (existing) {
-            existing.name = pName || existing.name;
+            if (!state.online.gameInitialized && pName) {
+              existing.name = pName;
+            } else if (state.online.gameInitialized && state.players[existing.slotIdx]) {
+              existing.name = state.players[existing.slotIdx].name || existing.name;
+            }
             if (pPeerId) existing.peerId = pPeerId;
             existing.connected = true;
-            if (sourceConn) guestConns.set(existing.slotIdx, sourceConn);
+            existing.lastSeenAt = now;
+            if (sourceConn) {
+              const prevConn = guestConns.get(existing.slotIdx);
+              guestConns.set(existing.slotIdx, sourceConn);
+              if (prevConn && prevConn !== sourceConn) {
+                try { prevConn.close(); } catch (_) {}
+              }
+            }
             hostBroadcastLobby();
             if (state.online.gameInitialized) {
               const snapPayload = {
@@ -3718,42 +3889,70 @@
                 snapshot: buildStateSnapshot(),
                 targetToken: tok,
                 yourSlotIdx: existing.slotIdx,
-                _mid: `snap-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                _mid: `snap-${now}-${Math.random().toString(36).slice(2, 6)}`,
                 _senderToken: myToken
               };
               if (sourceConn) sendToConn(sourceConn, snapPayload);
               else if (bc) bc.postMessage(snapPayload);
-              showToast(`🔄 ${existing.name} reconectou à sala!`);
+              persistOnlineSnapshot();
+              showToast(`🔄 ${existing.name} voltou para a sala!`);
             }
             return existing.slotIdx;
           }
 
           if (state.online.gameInitialized) {
-            const rej = { type: 'ROOM_REJECTED', targetToken: tok, reason: 'Esta partida já está em andamento.', _mid: `rej-${Date.now()}`, _senderToken: myToken };
+            const rej = { type: 'ROOM_REJECTED', targetToken: tok, reason: 'Esta partida já está em andamento e todos os jogadores estão conectados.', _mid: `rej-${now}`, _senderToken: myToken };
             if (sourceConn) sendToConn(sourceConn, rej);
             else if (bc) bc.postMessage(rej);
             return -1;
           }
 
           if (state.online.lobbyPlayers.length >= MAX_ONLINE_PLAYERS) {
-            const rej = { type: 'ROOM_REJECTED', targetToken: tok, reason: 'Sala cheia (máximo de 4 jogadores).', _mid: `rej-${Date.now()}`, _senderToken: myToken };
+            const rej = { type: 'ROOM_REJECTED', targetToken: tok, reason: 'Sala cheia (máximo de 4 jogadores).', _mid: `rej-${now}`, _senderToken: myToken };
             if (sourceConn) sendToConn(sourceConn, rej);
             else if (bc) bc.postMessage(rej);
             return -1;
           }
 
           const slotIdx = state.online.lobbyPlayers.length;
-          state.online.lobbyPlayers.push({ slotIdx, name: pName, token: tok, peerId: pPeerId, connected: true });
+          state.online.lobbyPlayers.push({ slotIdx, name: pName, token: tok, peerId: pPeerId, connected: true, lastSeenAt: now });
           if (sourceConn) guestConns.set(slotIdx, sourceConn);
           hostBroadcastLobby();
           showToast(`🟢 ${pName} entrou na sala (${state.online.lobbyPlayers.length}/4)!`);
           return slotIdx;
         }
 
+        function claimReclaimSlot(slotIdx) {
+          if (!state.online.active || state.online.role !== 'guest') return;
+          state.online.localPlayerIdx = slotIdx;
+          sendRaw({
+            type: 'RECONNECT_HELLO',
+            name: state.online.myName || 'Explorador',
+            token: myToken,
+            peerId: myPeerId,
+            preferredSlotIdx: slotIdx,
+            stateSeq: state.stateSeq,
+            snapshot: null
+          });
+        }
+
         function handleIncoming(data, sourceConn = null) {
           if (!data || !data.type) return;
           if (data._senderToken && data._senderToken === myToken) return;
           if (data.targetToken && data.targetToken !== myToken) return;
+
+          if (state.online.role === 'host' && data.type !== 'GUEST_BYE') markGuestSeen(sourceConn, data._senderToken);
+
+          if (data.type === 'GUEST_BYE' && state.online.role === 'host') {
+            const entry = state.online.lobbyPlayers.find(p => p.token === data._senderToken);
+            if (entry && entry.slotIdx > 0) {
+              entry.connected = false;
+              entry.lastSeenAt = 0;
+              guestConns.delete(entry.slotIdx);
+              hostBroadcastLobby();
+            }
+            return;
+          }
 
           if (data.type === 'PING') {
             lastPongAt = Date.now();
@@ -3816,17 +4015,39 @@
           }
 
           // Guest side handlers
+          if (data.type === 'HOST_BYE') {
+            if (hostConn) { try { hostConn.close(); } catch (_) {} hostConn = null; }
+            state.online.connected = false;
+            setPill(`🔴 Reconectar · ${state.online.roomCode}`, 'offline');
+            showToast('⚠️ O Anfitrião saiu temporariamente. Aguardando voltar...');
+            scheduleAutoReconnect();
+            return;
+          }
           if (data.type === 'ROOM_REJECTED') {
             stopHelloRetry();
             showToast(`⚠️ ${data.reason || 'Não foi possível entrar na sala.'}`);
             if (activeOnLobbyChange) activeOnLobbyChange(null, data.reason);
             return;
           }
+          if (data.type === 'RECLAIM_SLOT_CHOICE' && Array.isArray(data.slots)) {
+            stopHelloRetry();
+            if (activeOnLobbyChange) activeOnLobbyChange(null, null, data.slots);
+            return;
+          }
           if (data.type === 'LOBBY_STATE' && Array.isArray(data.players)) {
             stopHelloRetry();
             state.online.lobbyPlayers = data.players;
             const me = data.players.find(p => p.token === myToken);
-            if (me) state.online.localPlayerIdx = me.slotIdx;
+            if (me) {
+              state.online.localPlayerIdx = me.slotIdx;
+              state.online.myName = me.name || state.online.myName;
+              saveRoomIdentity(state.online.roomCode, {
+                token: myToken,
+                slotIdx: me.slotIdx,
+                name: me.name || state.online.myName,
+                role: 'guest'
+              });
+            }
             state.online.connected = true;
             const connCnt = data.players.filter(p => p.connected !== false).length;
             setPill(`🟢 Online (${connCnt}/${data.players.length}) · ${state.online.roomCode}`);
@@ -3837,6 +4058,17 @@
           if (data.type === 'STATE_SNAPSHOT' && typeof data.yourSlotIdx === 'number') {
             stopHelloRetry();
             state.online.localPlayerIdx = data.yourSlotIdx;
+            const mySnapPlayer = data.snapshot && Array.isArray(data.snapshot.players) ? data.snapshot.players[data.yourSlotIdx] : null;
+            if (mySnapPlayer && mySnapPlayer.name) state.online.myName = mySnapPlayer.name;
+            state.online.connected = true;
+            setPill(`🟢 Online · ${state.online.roomCode}`);
+            startHeartbeat();
+            saveRoomIdentity(state.online.roomCode, {
+              token: myToken,
+              slotIdx: data.yourSlotIdx,
+              name: state.online.myName,
+              role: 'guest'
+            });
           }
           if (activeOnMessage) activeOnMessage(data);
         }
@@ -4005,40 +4237,60 @@
           }
           const opId = netOpId;
           let tries = 0;
+          const MAX_AUTO_TRIES = 80;
+
+          const connectWithCurrentPeer = () => {
+            if (opId !== netOpId || !state.online.active || state.online.connected) return;
+            if (!peer || peer.destroyed) {
+              if (!window.Peer) return;
+              const freshPeer = new window.Peer(undefined, PEER_OPTS);
+              peer = freshPeer;
+              freshPeer.on('call', call => { if (opId === netOpId && activeOnIncomingCall) activeOnIncomingCall(call); });
+              freshPeer.on('open', id => {
+                if (opId !== netOpId || peer !== freshPeer) return;
+                myPeerId = id;
+                connectWithCurrentPeer();
+              });
+              freshPeer.on('error', () => {});
+              return;
+            }
+            if (peer.disconnected) {
+              try { peer.reconnect(); } catch (_) {}
+            }
+            try {
+              const c = peer.connect(PREFIX + state.online.roomCode, { reliable: true, serialization: 'json' });
+              c.on('open', () => {
+                if (opId !== netOpId || !state.online.active) { try { c.close(); } catch (_) {} return; }
+                hostConn = c;
+                state.online.connected = true;
+                setPill(`🟢 Online · ${state.online.roomCode}`);
+                startHeartbeat();
+                attachGuestConn(c);
+                sendRaw({
+                  type: 'RECONNECT_HELLO',
+                  name: state.online.myName || 'Jogador',
+                  token: myToken,
+                  peerId: myPeerId,
+                  preferredSlotIdx: state.online.localPlayerIdx,
+                  stateSeq: state.stateSeq,
+                  snapshot: state.online.gameInitialized ? buildStateSnapshot() : null
+                });
+              });
+              c.on('error', () => {});
+            } catch (_) {}
+          };
+
           const attempt = () => {
-            if (opId !== netOpId || !state.online.active || state.online.connected || tries >= 8) {
+            if (opId !== netOpId || !state.online.active || state.online.connected || tries >= MAX_AUTO_TRIES) {
               reconnectTimer = null;
               return;
             }
             tries++;
-            if (state.online.role === 'guest' && peer && !peer.destroyed) {
-              if (peer.disconnected) {
-                try { peer.reconnect(); } catch (_) {}
-              }
-              try {
-                const c = peer.connect(PREFIX + state.online.roomCode, { reliable: true, serialization: 'json' });
-                c.on('open', () => {
-                  if (opId !== netOpId || !state.online.active) { try { c.close(); } catch (_) {} return; }
-                  hostConn = c;
-                  state.online.connected = true;
-                  setPill(`🟢 Online · ${state.online.roomCode}`);
-                  startHeartbeat();
-                  attachGuestConn(c);
-                  sendRaw({
-                    type: 'RECONNECT_HELLO',
-                    name: state.online.myName || 'Jogador',
-                    token: myToken,
-                    peerId: myPeerId,
-                    preferredSlotIdx: state.online.localPlayerIdx,
-                    stateSeq: state.stateSeq,
-                    snapshot: state.online.gameInitialized ? buildStateSnapshot() : null
-                  });
-                });
-              } catch (_) {}
-            }
-            reconnectTimer = setTimeout(attempt, 2800);
+            if (state.online.role === 'guest') connectWithCurrentPeer();
+            const delay = tries <= 20 ? 3000 : 5000;
+            reconnectTimer = setTimeout(attempt, delay);
           };
-          reconnectTimer = setTimeout(attempt, 1800);
+          reconnectTimer = setTimeout(attempt, 1600);
         }
 
         function setIncomingCallHandler(fn) { activeOnIncomingCall = fn; }
@@ -4057,17 +4309,18 @@
           activeOnMessage = onMessage;
           activeOnLobbyChange = onLobbyChange;
           activeHostStatusCb = onStatus;
+          saveLastName(hostName);
 
           if (isReconnect && Array.isArray(savedLobby) && savedLobby.length > 0) {
             state.online.lobbyPlayers = savedLobby.map((p, idx) => ({
-              ...p, slotIdx: idx, connected: idx === 0
+              ...p, slotIdx: idx, connected: idx === 0, lastSeenAt: idx === 0 ? Date.now() : 0
             }));
             if (state.online.lobbyPlayers[0]) {
               state.online.lobbyPlayers[0].token = myToken;
               state.online.lobbyPlayers[0].name = hostName;
             }
           } else {
-            state.online.lobbyPlayers = [{ slotIdx: 0, name: hostName, token: myToken, peerId: PREFIX + code, connected: true }];
+            state.online.lobbyPlayers = [{ slotIdx: 0, name: hostName, token: myToken, peerId: PREFIX + code, connected: true, lastSeenAt: Date.now() }];
           }
 
           function openBroadcastForCode(cCode) {
@@ -4134,6 +4387,7 @@
                 if (opId !== netOpId || peer !== p) return;
                 myPeerId = id;
                 if (state.online.lobbyPlayers[0]) state.online.lobbyPlayers[0].peerId = id;
+                saveRoomIdentity(code, { token: myToken, slotIdx: 0, name: hostName, role: 'host' });
                 setPill(
                   state.online.connected ? `🟢 Online · ${code}` : `🟡 Sala ${code}`,
                   state.online.connected ? '' : 'waiting'
@@ -4161,10 +4415,10 @@
                     setTimeout(openPeer, 300);
                     return;
                   }
-                  if (isReconnect && retries < 6) {
+                  if (isReconnect && retries < 20) {
                     retries++;
-                    onStatus(`Liberando sala ${code} (${retries}/6)...`);
-                    setTimeout(openPeer, 1800);
+                    onStatus(`Liberando sala ${code} no servidor (${retries}/20)...`);
+                    setTimeout(openPeer, 2000);
                     return;
                   }
                 }
@@ -4374,7 +4628,8 @@
         }
 
         return {
-          createRoom, joinRoom, send, cleanup, setPill, saveSession, loadSession, clearSession,
+          createRoom, joinRoom, send, cleanup, closePeerGracefully, setPill, saveSession, loadSession, clearSession,
+          getRoomIdentity, saveLastName, getLastName, claimReclaimSlot,
           scheduleAutoReconnect, ensureHostSignaling, setToken, getMyToken, getMyPeerId, getPeer,
           setIncomingCallHandler, updateOnlineCommVisibility
         };
@@ -5590,6 +5845,15 @@
 
                 player.totalChallenges += 1;
                 let bonusDelta = 0;
+                // Recompensa por acertar a conta: positiva +1; negativa tem o prejuízo cortado pela metade (arredonda a favor do jogador)
+                if (sum > 0) {
+                  bonusDelta += 1;
+                  addLog(`✅ <strong>${escapeHtml(player.name)}</strong> acertou a conta positiva: <strong>+1 casa</strong>!`, '#15803d');
+                } else if (sum < 0) {
+                  const halvedLoss = Math.floor(Math.abs(sum) / 2);
+                  bonusDelta += Math.abs(sum) - halvedLoss;
+                  addLog(`🛡️ <strong>${escapeHtml(player.name)}</strong> acertou a conta negativa: prejuízo de ${formatSignedMath(sum)} reduzido para <strong>${formatSignedMath(-halvedLoss)}</strong>.`, '#15803d');
+                }
                 if (!hadMistake) {
                   player.correctFirst += 1;
                   player.streak += 1;
@@ -6750,12 +7014,39 @@
           inlineErr.classList.add('visible');
         }
 
-        function renderOnlineLobbyRoster(playersList, rejectReason = null) {
+        function renderOnlineLobbyRoster(playersList, rejectReason = null, reclaimSlots = null) {
           if (rejectReason) {
-            OnlineNet.cleanup(false);
+            OnlineNet.cleanup(true);
             waitView.style.display = 'none';
             idleView.style.display = 'flex';
             setInlineOnlineError(rejectReason);
+            refreshReconnectBanner();
+            return;
+          }
+          if (Array.isArray(reclaimSlots) && reclaimSlots.length > 0) {
+            waitHeading.textContent = 'Partida em andamento! Toque no seu bonequinho para voltar:';
+            statusEl.textContent = 'Escolha qual jogador você era nesta sala para retomar de onde parou.';
+            lobbyListEl.innerHTML = '';
+            reclaimSlots.forEach(s => {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'lobby-player-slot';
+              btn.style.cursor = 'pointer';
+              btn.style.width = '100%';
+              btn.style.border = '2px solid #0f766e';
+              btn.style.background = '#ecfdf5';
+              btn.innerHTML = `
+                <span style="width:14px;height:14px;border-radius:50%;background:${s.fill};border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,0.28);flex-shrink:0;"></span>
+                <span>Voltar como <strong>${escapeHtml(s.name)}</strong> (${escapeHtml(s.colorName)})</span>
+                <span class="lobby-role-tag me">Casa ${formatSigned(s.pos)}</span>
+              `;
+              btn.addEventListener('click', () => {
+                btn.disabled = true;
+                statusEl.textContent = `Retomando vaga de ${s.name}...`;
+                OnlineNet.claimReclaimSlot(s.slotIdx);
+              });
+              lobbyListEl.appendChild(btn);
+            });
             return;
           }
           const list = Array.isArray(playersList) ? playersList : [];
@@ -6846,7 +7137,7 @@
               saved.lobbyPlayers || null
             );
           } else {
-            await OnlineNet.joinRoom(
+            const ok = await OnlineNet.joinRoom(
               saved.roomCode,
               saved.myName || 'Convidado',
               renderOnlineLobbyRoster,
@@ -6855,6 +7146,11 @@
               true,
               state.online.localPlayerIdx
             );
+            if (!ok && !state.online.connected && state.online.active) {
+              OnlineNet.setPill(`🔴 Reconectar · ${saved.roomCode}`, 'offline');
+              showToast(`⏳ Aguardando o Anfitrião voltar para a sala ${saved.roomCode}...`);
+              OnlineNet.scheduleAutoReconnect();
+            }
           }
         }
 
@@ -7028,10 +7324,32 @@
             return;
           }
           setInlineOnlineError('');
-          const guestName = (document.getElementById('online-player-name').value || 'Convidado').trim();
+
+          // If this browser already has a saved active session for THIS exact room, seamlessly reconnect!
+          const saved = OnlineNet.loadSession();
+          if (saved && saved.roomCode === code && saved.snapshot && saved.snapshot.phase !== 'gameover') {
+            showToast(`🔄 Retomando sua vaga na Sala ${code}...`);
+            await reconnectSavedSession(saved);
+            return;
+          }
+
+          // Otherwise check per-room identity map (survives browser close even if sessionStorage was wiped!)
+          const ident = OnlineNet.getRoomIdentity(code);
+          let isRejoin = false;
+          let preferredSlot = null;
+          if (ident && ident.token && ident.role === 'guest') {
+            OnlineNet.setToken(ident.token);
+            isRejoin = true;
+            if (typeof ident.slotIdx === 'number' && ident.slotIdx > 0) preferredSlot = ident.slotIdx;
+          }
+
+          const inputName = (document.getElementById('online-player-name').value || '').trim();
+          const guestName = (inputName && inputName !== 'Explorador' ? inputName : (ident && ident.name) || inputName || 'Convidado').trim();
+          OnlineNet.saveLastName(guestName);
+
           idleView.style.display = 'none';
           waitView.style.display = 'flex';
-          waitHeading.textContent = 'Conectando à sala do Anfitrião:';
+          waitHeading.textContent = isRejoin ? 'Retomando sua vaga na sala:' : 'Conectando à sala do Anfitrião:';
           shareRow.style.display = 'none';
           if (hostTipEl) hostTipEl.style.display = 'none';
           startOnlineBtn.style.display = 'none';
@@ -7043,7 +7361,9 @@
             code, guestName,
             renderOnlineLobbyRoster,
             enqueueRemoteMessage,
-            msg => { lastErr = msg; statusEl.textContent = msg; }
+            msg => { lastErr = msg; statusEl.textContent = msg; },
+            isRejoin,
+            preferredSlot
           );
           if (!ok && !state.online.connected) {
             // Only restore idle view if user didn't already cancel/switch rooms
@@ -7208,13 +7528,26 @@
         }
 
         document.addEventListener('visibilitychange', () => {
-          if (!document.hidden) handleReturnToForeground();
+          if (document.hidden) {
+            persistOnlineSnapshot();
+          } else {
+            handleReturnToForeground();
+          }
         });
         window.addEventListener('online', handleReturnToForeground);
         window.addEventListener('pageshow', handleReturnToForeground);
         window.addEventListener('focus', () => {
           if (state.online.active && state.online.role === 'host') OnlineNet.ensureHostSignaling();
         });
+
+        function handleGracefulPageExit() {
+          if (state.online.active) {
+            persistOnlineSnapshot();
+            OnlineNet.closePeerGracefully();
+          }
+        }
+        window.addEventListener('pagehide', handleGracefulPageExit);
+        window.addEventListener('beforeunload', handleGracefulPageExit);
 
         // Keyboard Shortcuts: F (Fullscreen), M (Mute Voice in Online), Space/Enter (respecting focused buttons)
         window.addEventListener('keydown', e => {
@@ -7237,6 +7570,17 @@
         updateRuleSummaryPills();
         refreshReconnectBanner();
 
+        const rememberedName = OnlineNet.getLastName();
+        if (rememberedName) {
+          document.getElementById('online-player-name').value = rememberedName;
+        }
+
+        const initialSaved = OnlineNet.loadSession();
+        if (initialSaved && initialSaved.roomCode && initialSaved.snapshot && initialSaved.snapshot.phase !== 'gameover') {
+          if (initialSaved.myName) document.getElementById('online-player-name').value = initialSaved.myName;
+          document.getElementById('join-room-code').value = initialSaved.roomCode;
+        }
+
         try {
           const params = new URLSearchParams(window.location.search);
           const roomParam = params.get('sala');
@@ -7245,9 +7589,13 @@
             if (code.length >= 4) {
               selectSetupTab('online');
               document.getElementById('join-room-code').value = code;
-              document.getElementById('online-player-name').value = 'Explorador';
-              const saved = OnlineNet.loadSession();
-              if (saved && saved.roomCode === code && saved.snapshot && saved.snapshot.phase !== 'gameover') {
+              const ident = OnlineNet.getRoomIdentity(code);
+              if (ident && ident.name) {
+                document.getElementById('online-player-name').value = ident.name;
+              } else if (rememberedName) {
+                document.getElementById('online-player-name').value = rememberedName;
+              }
+              if (initialSaved && initialSaved.roomCode === code && initialSaved.snapshot && initialSaved.snapshot.phase !== 'gameover') {
                 document.getElementById('reconnect-title').textContent = `Você já estava na Sala ${code}!`;
               }
             }
