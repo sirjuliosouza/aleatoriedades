@@ -1718,6 +1718,64 @@
     .mini-gator-tail { transform-box: fill-box; transform-origin: 85% 50%; animation: miniGatorTailWag 2.8s ease-in-out infinite; }
     .water-trail-ripple { transform-box: fill-box; transform-origin: center; animation: waterTrailRipple 3.6s ease-out forwards; pointer-events: none; }
     .plank-step-glow { filter: drop-shadow(0 0 9px rgba(253, 224, 71, 0.98)); }
+
+    /* Secret QA / Test Mode Panel */
+    #test-mode-fab {
+      position: fixed;
+      right: 14px;
+      bottom: 14px;
+      z-index: 65;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 99px;
+      border: 2px solid #facc15;
+      background: linear-gradient(135deg, #0f172a, #1e293b);
+      color: #fef08a;
+      font-weight: 900;
+      font-size: 0.82rem;
+      box-shadow: 0 8px 24px rgba(2, 6, 23, 0.45);
+      cursor: pointer;
+    }
+    #test-mode-fab.unlocked { display: inline-flex; }
+    #test-mode-fab:hover { filter: brightness(1.1); transform: translateY(-1px); }
+
+    #test-drawer {
+      position: fixed;
+      right: 14px;
+      bottom: 58px;
+      z-index: 66;
+      width: min(360px, 94vw);
+      max-height: 80vh;
+      overflow-y: auto;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      padding: 14px;
+      border-radius: 16px;
+      border: 2px solid #facc15;
+      background: rgba(15, 23, 42, 0.96);
+      color: #f8fafc;
+      box-shadow: 0 18px 44px rgba(2, 6, 23, 0.6);
+      backdrop-filter: blur(8px);
+      font-size: 0.8rem;
+    }
+    #test-drawer.open { display: flex; }
+    .qa-head { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(148, 163, 184, 0.25); padding-bottom: 8px; }
+    .qa-head strong { color: #fef08a; font-size: 0.92rem; }
+    .qa-section { background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 10px; padding: 9px; display: flex; flex-direction: column; gap: 7px; }
+    .qa-section-title { font-size: 0.72rem; font-weight: 900; text-transform: uppercase; letter-spacing: 0.08em; color: #94a3b8; }
+    .qa-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .qa-select, .qa-input { flex: 1; min-width: 72px; padding: 6px 8px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-weight: 700; font-size: 0.78rem; }
+    .qa-btn { padding: 6px 10px; border-radius: 8px; border: 1px solid #475569; background: #1e293b; color: #f8fafc; font-weight: 800; font-size: 0.74rem; cursor: pointer; }
+    .qa-btn:hover { background: #334155; border-color: #94a3b8; }
+    .qa-btn.primary { background: #15803d; border-color: #22c55e; color: #fff; }
+    .qa-btn.primary:hover { background: #16a34a; }
+    .qa-btn.warn { background: #b45309; border-color: #f59e0b; color: #fff; }
+    .qa-btn.danger { background: #991b1b; border-color: #ef4444; color: #fff; }
+    .qa-code-input { width: 100%; text-align: center; font-family: var(--font-mono); font-size: 1.4rem; letter-spacing: 0.35em; padding: 10px; border-radius: 10px; border: 2px solid #cbd5e1; font-weight: 900; }
+    .qa-code-err { color: #dc2626; font-size: 0.78rem; font-weight: 800; min-height: 18px; }
   </style>
 </head>
 <body class="mode-desktop">
@@ -2366,6 +2424,96 @@
       </div>
     </div>
   </div>
+
+  <!-- Secret Test Mode Unlock Modal (3x D10 + code 6666) -->
+  <div id="modal-test-code" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="test-code-title">
+    <div class="modal-card" style="max-width:340px;text-align:center;">
+      <div style="font-size:2rem;margin-bottom:4px;">🧪</div>
+      <h2 id="test-code-title" style="font-size:1.15rem;font-weight:900;color:#133457;">Módulo de Teste</h2>
+      <p style="font-size:0.82rem;color:var(--ink-muted);margin:6px 0 12px;font-weight:700;">Digite o código de acesso para ativar o painel de testes:</p>
+      <input id="test-code-input" class="qa-code-input" type="password" inputmode="numeric" maxlength="8" placeholder="••••" autocomplete="off" />
+      <div id="test-code-err" class="qa-code-err" style="margin:6px 0;"></div>
+      <div class="modal-footer-btns" style="margin-top:8px;">
+        <button id="test-code-cancel" class="btn-ghost" type="button" style="justify-content:center;">Cancelar</button>
+        <button id="test-code-submit" class="btn-primary" type="button">Desbloquear</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Secret Test Mode Floating Button & Drawer -->
+  <button id="test-mode-fab" type="button" title="Abrir Módulo de Teste">🧪 Testes</button>
+  <aside id="test-drawer" aria-label="Painel do Módulo de Teste">
+    <div class="qa-head">
+      <strong>🧪 Módulo de Teste (QA)</strong>
+      <div class="qa-row">
+        <button id="qa-refresh-btn" class="qa-btn" type="button" title="Atualizar lista">🔄</button>
+        <button id="qa-close-btn" class="qa-btn" type="button" title="Fechar painel">✕</button>
+      </div>
+    </div>
+
+    <div class="qa-section">
+      <div class="qa-section-title">Jogador Selecionado</div>
+      <div class="qa-row">
+        <select id="qa-player-select" class="qa-select"></select>
+        <button id="qa-set-turn-btn" class="qa-btn" type="button" title="Passar a vez para este jogador">Dar Vez</button>
+      </div>
+    </div>
+
+    <div class="qa-section">
+      <div class="qa-section-title">🃏 Testar Cartas</div>
+      <div class="qa-row">
+        <select id="qa-card-select" class="qa-select"></select>
+      </div>
+      <div class="qa-row">
+        <button id="qa-draw-card-btn" class="qa-btn primary" type="button" style="flex:1;">Sortear Agora</button>
+        <button id="qa-give-hand-btn" class="qa-btn warn" type="button" style="flex:1;">Colocar na Mão</button>
+      </div>
+    </div>
+
+    <div class="qa-section">
+      <div class="qa-section-title">🎲 Forçar Dados (Turno Atual)</div>
+      <div class="qa-row">
+        <select id="qa-d1-select" class="qa-select"></select>
+        <span style="font-weight:900;color:#94a3b8;">+</span>
+        <select id="qa-d2-select" class="qa-select"></select>
+        <button id="qa-roll-forced-btn" class="qa-btn primary" type="button">Rolar!</button>
+      </div>
+    </div>
+
+    <div class="qa-section">
+      <div class="qa-section-title">📍 Mover Posição</div>
+      <div class="qa-row">
+        <input id="qa-pos-input" class="qa-input" type="number" min="-31" max="29" value="0" />
+        <button id="qa-move-btn" class="qa-btn primary" type="button">Mover</button>
+        <button id="qa-move-effect-btn" class="qa-btn warn" type="button" title="Move e dispara efeito de vitória/resgate/especial">Mover + Efeito</button>
+      </div>
+      <div class="qa-row">
+        <button class="qa-btn qa-quick-pos" type="button" data-pos="-31">-31 🚣</button>
+        <button class="qa-btn qa-quick-pos" type="button" data-pos="-30">-30</button>
+        <button class="qa-btn qa-quick-pos" type="button" data-pos="-18">-18 🌿</button>
+        <button class="qa-btn qa-quick-pos" type="button" data-pos="-3">-3 🎲</button>
+        <button class="qa-btn qa-quick-pos" type="button" data-pos="0">0</button>
+        <button class="qa-btn qa-quick-pos" type="button" data-pos="3">+3 🐍</button>
+        <button class="qa-btn qa-quick-pos" type="button" data-pos="28">+28</button>
+        <button class="qa-btn qa-quick-pos" type="button" data-pos="29">+29 🏆</button>
+      </div>
+    </div>
+
+    <div class="qa-section">
+      <div class="qa-section-title">❤️🛡️🧿 Status & Regras</div>
+      <div class="qa-row">
+        <button id="qa-toggle-shield-btn" class="qa-btn" type="button">🛡️ Escudo</button>
+        <button id="qa-add-amulet-btn" class="qa-btn" type="button">🧿 +1 Amuleto</button>
+        <button id="qa-streak2-btn" class="qa-btn" type="button">🔥 Combo 2×</button>
+        <button id="qa-heart-minus-btn" class="qa-btn" type="button">💔 -1 ❤️</button>
+        <button id="qa-heart-zero-btn" class="qa-btn danger" type="button">💀 Zerar ❤️</button>
+        <button id="qa-heart-full-btn" class="qa-btn" type="button">❤️ 3/3</button>
+        <button id="qa-skip-turn-btn" class="qa-btn" type="button">⏭️ +1 Pulo</button>
+        <button id="qa-next-turn-btn" class="qa-btn" type="button">▶ Passar Vez</button>
+      </div>
+      <button id="qa-lock-btn" class="qa-btn danger" type="button" style="width:100%;margin-top:2px;">🔒 Desativar Módulo de Teste</button>
+    </div>
+  </aside>
 
   <script>
     (() => {
@@ -6325,6 +6473,11 @@
           if (remotePayload) {
             faceIdx1 = remotePayload.faceIdx1;
             faceIdx2 = remotePayload.faceIdx2;
+          } else if (state.forcedRoll) {
+            faceIdx1 = state.forcedRoll.faceIdx1;
+            faceIdx2 = state.forcedRoll.faceIdx2;
+            state.forcedRoll = null;
+            if (state.online.active) OnlineNet.send({ type: 'ROLL', faceIdx1, faceIdx2, turn: state.currentTurn, round: state.round });
           } else {
             faceIdx1 = Math.floor(Math.random() * spec.d1.length);
             faceIdx2 = Math.floor(Math.random() * spec.d2.length);
@@ -8574,6 +8727,313 @@
         } catch (_) {}
       }
 
+      /* ============================================================
+         SECRET QA / TEST MODE (3x D10 + code 6666)
+      ============================================================ */
+      function initTestMode() {
+        const SECRET_CODE = '6666';
+        let unlocked = false;
+        let d10Clicks = 0;
+        let d10LastAt = 0;
+
+        const codeModal = document.getElementById('modal-test-code');
+        const codeInput = document.getElementById('test-code-input');
+        const codeErr = document.getElementById('test-code-err');
+        const fab = document.getElementById('test-mode-fab');
+        const drawer = document.getElementById('test-drawer');
+        const playerSel = document.getElementById('qa-player-select');
+        const cardSel = document.getElementById('qa-card-select');
+        const d1Sel = document.getElementById('qa-d1-select');
+        const d2Sel = document.getElementById('qa-d2-select');
+        const posInput = document.getElementById('qa-pos-input');
+
+        if (!codeModal || !fab || !drawer) return;
+
+        function populateCards() {
+          cardSel.innerHTML = '';
+          CARD_TYPES.forEach(c => {
+            const opt = document.createElement('option');
+            opt.value = c.id;
+            opt.textContent = `${c.rare ? '✨ [RARA] ' : ''}${c.title} (${c.badge})`;
+            cardSel.appendChild(opt);
+          });
+        }
+
+        function syncTestPanel() {
+          const prevP = playerSel.value;
+          playerSel.innerHTML = '';
+          if (state.players && state.players.length > 0) {
+            state.players.forEach(p => {
+              const opt = document.createElement('option');
+              opt.value = String(p.id);
+              opt.textContent = `${p.name} (${formatSigned(p.pos)})${p.id === state.currentTurn ? ' ★' : ''}`;
+              playerSel.appendChild(opt);
+            });
+            if (prevP !== '' && state.players.some(p => String(p.id) === prevP)) {
+              playerSel.value = prevP;
+            } else {
+              playerSel.value = String(state.currentTurn || 0);
+            }
+          } else {
+            const opt = document.createElement('option');
+            opt.value = '';
+            opt.textContent = 'Inicie uma partida primeiro';
+            playerSel.appendChild(opt);
+          }
+
+          const spec = getCurrentDiceSpec();
+          const prevD1 = d1Sel.value;
+          const prevD2 = d2Sel.value;
+          d1Sel.innerHTML = '';
+          d2Sel.innerHTML = '';
+          spec.d1.forEach((v, i) => {
+            const opt = document.createElement('option');
+            opt.value = String(i);
+            opt.textContent = `D1: ${formatSignedMath(v)}`;
+            d1Sel.appendChild(opt);
+          });
+          spec.d2.forEach((v, i) => {
+            const opt = document.createElement('option');
+            opt.value = String(i);
+            opt.textContent = `D2: ${formatSignedMath(v)}`;
+            d2Sel.appendChild(opt);
+          });
+          if (prevD1 !== '' && Number(prevD1) < spec.d1.length) d1Sel.value = prevD1;
+          if (prevD2 !== '' && Number(prevD2) < spec.d2.length) d2Sel.value = prevD2;
+        }
+
+        function getSelectedPlayer() {
+          if (!state.players || state.players.length === 0) {
+            showToast('🧪 Inicie uma partida primeiro!');
+            return null;
+          }
+          const idx = Number(playerSel.value);
+          return state.players.find(p => p.id === idx) || state.players[state.currentTurn] || state.players[0];
+        }
+
+        function openCodePrompt() {
+          if (unlocked) {
+            syncTestPanel();
+            drawer.classList.add('open');
+            return;
+          }
+          codeInput.value = '';
+          codeErr.textContent = '';
+          codeModal.classList.add('open');
+          setTimeout(() => codeInput.focus(), 60);
+        }
+
+        function tryUnlock() {
+          if (codeInput.value.trim() === SECRET_CODE) {
+            unlocked = true;
+            codeModal.classList.remove('open');
+            fab.classList.add('unlocked');
+            syncTestPanel();
+            if (state.gameStartedOnce) drawer.classList.add('open');
+            Sound.cardExtra();
+            showToast('🧪 Módulo de Teste ativado! Use o botão 🧪 Testes.');
+          } else {
+            codeErr.textContent = 'Código incorreto.';
+            Sound.cardBad();
+            codeInput.select();
+          }
+        }
+
+        // 3 cliques seguidos no botão D10 ativam o modal de código
+        document.querySelectorAll('[data-dice]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            if (btn.dataset.dice === 'D10') {
+              const now = Date.now();
+              d10Clicks = (now - d10LastAt <= 1800) ? (d10Clicks + 1) : 1;
+              d10LastAt = now;
+              if (d10Clicks >= 3) {
+                d10Clicks = 0;
+                openCodePrompt();
+              }
+            } else {
+              d10Clicks = 0;
+            }
+          });
+        });
+
+        document.getElementById('test-code-cancel').addEventListener('click', () => codeModal.classList.remove('open'));
+        document.getElementById('test-code-submit').addEventListener('click', tryUnlock);
+        codeInput.addEventListener('keydown', e => {
+          if (e.key === 'Enter') { e.preventDefault(); tryUnlock(); }
+          if (e.key === 'Escape') codeModal.classList.remove('open');
+        });
+
+        fab.addEventListener('click', () => {
+          syncTestPanel();
+          drawer.classList.toggle('open');
+        });
+        document.getElementById('qa-close-btn').addEventListener('click', () => drawer.classList.remove('open'));
+        document.getElementById('qa-refresh-btn').addEventListener('click', syncTestPanel);
+
+        document.getElementById('qa-set-turn-btn').addEventListener('click', () => {
+          const p = getSelectedPlayer();
+          if (!p) return;
+          clearTimers();
+          state.currentTurn = p.id;
+          state.phase = 'ready';
+          updateActiveBanner();
+          updateScoreboard();
+          layoutAllPawnsImmediate();
+          syncTestPanel();
+          showToast(`🧪 Vez definida para ${p.name}.`);
+        });
+
+        document.getElementById('qa-draw-card-btn').addEventListener('click', async () => {
+          const p = getSelectedPlayer();
+          if (!p) return;
+          const card = getCardById(cardSel.value);
+          clearTimers();
+          state.currentTurn = p.id;
+          drawer.classList.remove('open');
+          await triggerSpecialCard(p, card, false);
+        });
+
+        document.getElementById('qa-give-hand-btn').addEventListener('click', () => {
+          const p = getSelectedPlayer();
+          if (!p) return;
+          const card = getCardById(cardSel.value);
+          p.heldCardId = card.id;
+          updateActiveBanner();
+          updateScoreboard();
+          showToast(`🧪 ${card.title} colocada na mão de ${p.name}!`);
+        });
+
+        document.getElementById('qa-roll-forced-btn').addEventListener('click', async () => {
+          if (!state.players || state.players.length === 0) {
+            showToast('🧪 Inicie uma partida primeiro!');
+            return;
+          }
+          const f1 = Number(d1Sel.value) || 0;
+          const f2 = Number(d2Sel.value) || 0;
+          state.phase = 'ready';
+          state.forcedRoll = { faceIdx1: f1, faceIdx2: f2 };
+          drawer.classList.remove('open');
+          await handleRollAction();
+        });
+
+        async function moveSelectedTo(targetPos, runEffects) {
+          const p = getSelectedPlayer();
+          if (!p) return;
+          const clamped = Math.max(MIN_POS, Math.min(MAX_POS, Number(targetPos) || 0));
+          p.pos = clamped;
+          p.eliminated = false;
+          p.won = false;
+          posInput.value = String(clamped);
+          layoutAllPawnsImmediate();
+          updateNumberLineMarkers();
+          updateScoreboard();
+          syncTestPanel();
+          if (runEffects) {
+            drawer.classList.remove('open');
+            const ended = await checkEndConditionsAfterMove(p, false, false);
+            if (!ended && SPECIAL_SPACES[p.pos]) {
+              await triggerSpecialCard(p, null, false);
+            }
+          } else {
+            showToast(`🧪 ${p.name} movido para ${formatSigned(clamped)}.`);
+          }
+        }
+
+        document.getElementById('qa-move-btn').addEventListener('click', () => moveSelectedTo(posInput.value, false));
+        document.getElementById('qa-move-effect-btn').addEventListener('click', () => moveSelectedTo(posInput.value, true));
+        drawer.querySelectorAll('.qa-quick-pos').forEach(btn => {
+          btn.addEventListener('click', () => {
+            posInput.value = btn.dataset.pos;
+            moveSelectedTo(btn.dataset.pos, false);
+          });
+        });
+
+        document.getElementById('qa-toggle-shield-btn').addEventListener('click', () => {
+          const p = getSelectedPlayer();
+          if (!p) return;
+          p.shield = !p.shield;
+          updateActiveBanner();
+          updateScoreboard();
+          showToast(`🧪 Escudo de ${p.name}: ${p.shield ? 'ATIVADO 🛡️' : 'REMOVIDO'}.`);
+        });
+
+        document.getElementById('qa-add-amulet-btn').addEventListener('click', () => {
+          const p = getSelectedPlayer();
+          if (!p) return;
+          p.amulets = (p.amulets || 0) + 1;
+          p.amuletUsed = false;
+          updateActiveBanner();
+          updateScoreboard();
+          showToast(`🧪 ${p.name} agora tem ${p.amulets}× Amuleto.`);
+        });
+
+        document.getElementById('qa-streak2-btn').addEventListener('click', () => {
+          const p = getSelectedPlayer();
+          if (!p) return;
+          p.streak = 2;
+          updateActiveBanner();
+          updateScoreboard();
+          showToast(`🧪 Combo de ${p.name} definido para 2× (próximo acerto ativa 3×!).`);
+        });
+
+        document.getElementById('qa-heart-minus-btn').addEventListener('click', async () => {
+          const p = getSelectedPlayer();
+          if (!p) return;
+          p.hearts = Math.max(0, (p.hearts || 0) - 1);
+          updateActiveBanner();
+          updateScoreboard();
+          if (p.hearts <= 0) {
+            drawer.classList.remove('open');
+            await handleHeartsDepleted(p);
+          } else {
+            showToast(`🧪 ${p.name} agora tem ${p.hearts} ❤️.`);
+          }
+        });
+
+        document.getElementById('qa-heart-zero-btn').addEventListener('click', async () => {
+          const p = getSelectedPlayer();
+          if (!p) return;
+          p.hearts = 0;
+          state.currentTurn = p.id;
+          drawer.classList.remove('open');
+          await handleHeartsDepleted(p);
+        });
+
+        document.getElementById('qa-heart-full-btn').addEventListener('click', () => {
+          const p = getSelectedPlayer();
+          if (!p) return;
+          p.hearts = 3;
+          updateActiveBanner();
+          updateScoreboard();
+          showToast(`🧪 Corações de ${p.name} restaurados (3/3 ❤️).`);
+        });
+
+        document.getElementById('qa-skip-turn-btn').addEventListener('click', () => {
+          const p = getSelectedPlayer();
+          if (!p) return;
+          p.skipTurns = (p.skipTurns || 0) + 1;
+          updateScoreboard();
+          showToast(`🧪 ${p.name} ficará ${p.skipTurns} rodada(s) sem jogar.`);
+        });
+
+        document.getElementById('qa-next-turn-btn').addEventListener('click', async () => {
+          if (!state.players || state.players.length === 0) return;
+          clearTimers();
+          await advanceTurn();
+          syncTestPanel();
+        });
+
+        document.getElementById('qa-lock-btn').addEventListener('click', () => {
+          unlocked = false;
+          state.forcedRoll = null;
+          drawer.classList.remove('open');
+          fab.classList.remove('unlocked');
+          showToast('🔒 Módulo de Teste desativado.');
+        });
+
+        populateCards();
+      }
+
       // Bootstrap
       buildBoardCoordinates();
       renderProfessionalBoard();
@@ -8585,6 +9045,7 @@
       renderCardsGallery();
       applyDeviceMode(state.deviceMode);
       bindEvents();
+      initTestMode();
     })();
   </script>
 </body>
