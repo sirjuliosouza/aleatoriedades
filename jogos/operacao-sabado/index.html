@@ -1390,10 +1390,10 @@
           beats: [
             { at: 0, text: 'Sorvete aprovado! Julio vem chegando devagar...' },
             { at: 0.35, text: 'Julio: "Bora pro filme?" — e vocês seguem pelo shopping pro Cinema!' },
-            { at: 0.78, text: 'Antes de encarar o Dr. Destino, escolha o visual da Rafaela!' }
+            { at: 0.78, text: 'Cuidado! O Dr. Destino apareceu na tela do cinema! Fujam juntos!' }
           ],
-          btnText: '✨ ESCOLHER VISUAL ▶',
-          next: showHairChoice
+          btnText: '⚡ ENCARAR DR. DESTINO ▶',
+          next: startDoomMinigame
         });
       }
 
@@ -1409,6 +1409,8 @@
         transitionTo(function () {
           state.mode = 'play_doom';
           state.paused = false;
+          state.rafaHair = 'blonde';
+          updateHairBadge();
           state.doomCleanTime = 0;
           state.doomGoal = 5.0;
           state.doomX = 0.5;
@@ -1422,31 +1424,35 @@
           state.particles = [];
           state.floatingTexts = [];
           stageBadgeText.textContent = '🎬 DR. DESTINO';
-          subStatusLabel.textContent = '5s SEM LEVAR HIT!';
-          progressFill.style.background = state.rafaHair === 'pink'
-            ? 'linear-gradient(90deg, #F472B6 0%, #FACC15 100%)'
-            : 'linear-gradient(90deg, #34D399 0%, #FACC15 100%)';
+          subStatusLabel.textContent = 'FUJAM JUNTOS!';
+          progressFill.style.background = 'linear-gradient(90deg, #34D399 0%, #FACC15 100%)';
           updateArcadeHud();
           setScreen('play_doom');
         });
       }
 
       function startRescueAndKissCutscene() {
-        sfxPink();
+        state.rafaHair = 'blonde';
+        updateHairBadge();
         startCutscene({
           kind: 'rescue_kiss',
-          duration: 5.6,
+          duration: 8.2,
           pinkCard: true,
-          badge: '💕 RESGATE!',
-          tag: '5 SEGUNDOS PERFEITOS!',
-          title: 'JULIO SALVA A RAFAELA!',
+          badge: '🩷 MODO ROSA!',
+          tag: 'RAFAELA FICOU COM RAIVA!',
+          title: 'FÚRIA DO MODO ROSA!',
           beats: [
-            { at: 0, text: '5 segundos limpos! Dr. Destino dispara o golpe final...' },
-            { at: 0.24, text: 'Julio entra na frente com o escudo e rebate o ataque!' },
-            { at: 0.56, text: 'Dr. Destino derrotado! As luzes diminuem e rola um beijinho 💕' }
+            { at: 0, text: 'Vocês foram atingidos! A Rafaela fica com raiva e ativa o Modo Rosa! 😡🩷' },
+            { at: 0.18, text: 'Rafaela dispara o primeiro raio rosa... mas o Dr. Destino desvia!' },
+            { at: 0.40, text: 'Segundo disparo supercarregado — ACERTOU EM CHEIO! 💥🩷' },
+            { at: 0.66, text: 'Dr. Destino derrotado! As luzes diminuem e rola um beijinho 💕' }
           ],
           btnText: '🏍️ PARTIU SUSHI! ▶',
-          next: startSushiTripCutscene
+          next: function () {
+            state.rafaHair = 'pink';
+            updateHairBadge();
+            startSushiTripCutscene();
+          }
         });
       }
 
@@ -1660,7 +1666,7 @@
         } else if (state.mode === 'play_doom') {
           const cur = Math.min(state.doomGoal, state.doomCleanTime).toFixed(1);
           const pct = Math.min(100, Math.round((state.doomCleanTime / state.doomGoal) * 100));
-          goalLabel.textContent = '⚡ SEM HIT: ' + cur + 's / 5.0s';
+          goalLabel.textContent = '⚡ DR. DESTINO: ' + cur + 's / 5.0s';
           progressFill.style.width = pct + '%';
         }
       }
@@ -1765,18 +1771,39 @@
             sfxRev();
             spawnParticles(state.width * 0.34, state.height * 0.78 - 44, '#F472B6', 16, 110);
           }
-          if (state.cutKind === 'rescue_kiss' && ratio > 0.25 && !state.cutFlags.shield) {
-            state.cutFlags.shield = true;
-            sfxCatch();
-            spawnParticles(state.width * 0.54, state.height * 0.64, '#FACC15', 18, 120);
+          if (state.cutKind === 'rescue_kiss' && ratio > 0.08 && !state.cutFlags.pinkMode) {
+            state.cutFlags.pinkMode = true;
+            state.rafaHair = 'pink';
+            updateHairBadge();
+            sfxPink();
+            state.shakeTimer = 0.22;
+            spawnParticles(state.width * 0.56, state.height * 0.72, '#F472B6', 32, 165);
+            spawnParticles(state.width * 0.56, state.height * 0.72, '#FDE047', 16, 130);
           }
-          if (state.cutKind === 'rescue_kiss' && ratio > 0.40 && !state.cutFlags.blast) {
+          if (state.cutKind === 'rescue_kiss' && ratio > 0.18 && !state.cutFlags.shot1) {
+            state.cutFlags.shot1 = true;
+            sfxLaser();
+            spawnParticles(state.width * 0.52, state.height * 0.66, '#EC4899', 14, 100);
+          }
+          if (state.cutKind === 'rescue_kiss' && ratio > 0.25 && !state.cutFlags.dodge) {
+            state.cutFlags.dodge = true;
+            sfxClick();
+            spawnParticles(state.width * 0.52, state.height * 0.28, '#34D399', 16, 110);
+          }
+          if (state.cutKind === 'rescue_kiss' && ratio > 0.40 && !state.cutFlags.shot2) {
+            state.cutFlags.shot2 = true;
+            sfxLaser();
+            spawnParticles(state.width * 0.52, state.height * 0.66, '#F472B6', 20, 120);
+          }
+          if (state.cutKind === 'rescue_kiss' && ratio > 0.53 && !state.cutFlags.blast) {
             state.cutFlags.blast = true;
             sfxVictory();
-            spawnParticles(state.width * 0.52, state.height * 0.26, '#34D399', 36, 185);
-            spawnParticles(state.width * 0.52, state.height * 0.26, '#FACC15', 18, 150);
+            state.shakeTimer = 0.35;
+            spawnParticles(state.width * 0.76, state.height * 0.28, '#F472B6', 34, 190);
+            spawnParticles(state.width * 0.76, state.height * 0.28, '#34D399', 24, 175);
+            spawnParticles(state.width * 0.76, state.height * 0.28, '#FACC15', 18, 150);
           }
-          if (state.cutKind === 'rescue_kiss' && ratio > 0.68 && !state.cutFlags.kiss) {
+          if (state.cutKind === 'rescue_kiss' && ratio > 0.76 && !state.cutFlags.kiss) {
             state.cutFlags.kiss = true;
             sfxKiss();
             spawnParticles(state.width * 0.5, state.height * 0.66, '#F472B6', 26, 140);
@@ -1874,22 +1901,15 @@
           }
         }
 
-        // MINIGAME 3: DR. DESTINO (5.0s CLEAN DODGE)
+        // MINIGAME 3: DR. DESTINO (COUPLE DODGE -> HIT TRIGGERS PINK RAGE)
         if (state.mode === 'play_doom') {
-          movePlayer(dt, 0.14, 0.86);
-          if (state.rafaHair === 'pink' && Math.random() < 0.35) {
-            state.particles.push({
-              x: state.playerX * state.width + (Math.random() - 0.5) * 18,
-              y: state.height - 135 + (Math.random() - 0.5) * 16,
-              vx: (Math.random() - 0.5) * 18, vy: 20, size: 3,
-              color: Math.random() > 0.4 ? '#F472B6' : '#FDE047', life: 0.38, maxLife: 0.38
-            });
-          }
+          movePlayer(dt, 0.18, 0.82);
 
           state.doomCleanTime += dt;
           updateArcadeHud();
           if (state.doomCleanTime >= state.doomGoal) {
-            spawnParticles(state.doomX * state.width, state.height * 0.24, '#34D399', 36, 190);
+            sfxHit();
+            spawnParticles(state.playerX * state.width, state.height - 135, '#34D399', 22, 145);
             startRescueAndKissCutscene();
             return;
           }
@@ -1917,14 +1937,15 @@
           for (let i = state.items.length - 1; i >= 0; i--) {
             const b = state.items[i];
             b.x += b.vx * dt; b.y += b.vy * dt;
-            if (state.invulnTimer <= 0 && Math.abs(b.x - px) < 28 && Math.abs(b.y - py) < 32) {
-              state.invulnTimer = 0.65; state.shakeTimer = 0.25; state.doomCleanTime = 0;
+            if (Math.abs(b.x - px) < 38 && Math.abs(b.y - py) < 32) {
+              state.shakeTimer = 0.35;
               sfxHit();
-              spawnParticles(px, py, '#34D399', 16, 130);
-              addFloatingText(px, py - 28, 'OPS! 0.0s!', '#FB7185');
-              updateArcadeHud();
-              state.items.splice(i, 1);
-              continue;
+              spawnParticles(px, py, '#34D399', 22, 145);
+              spawnParticles(px + 18, py - 10, '#F472B6', 18, 120);
+              addFloatingText(px, py - 34, 'AI! AGORA CHEGA! 😡', '#FB7185');
+              state.items = [];
+              startRescueAndKissCutscene();
+              return;
             }
             if (b.y > state.height + 30 || b.x < -30 || b.x > state.width + 30) state.items.splice(i, 1);
           }
@@ -2304,81 +2325,111 @@
         }
 
         if (state.cutKind === 'rescue_kiss') {
-          if (r < 0.52) {
-            // Heroic Rescue inside the Cinema!
+          if (r < 0.66) {
+            // Rafaela gets angry, transforms into Pink Mode, fires 2 shots (1st dodged, 2nd hits!)
             const grad = ctx.createLinearGradient(0, 0, 0, h);
             grad.addColorStop(0, '#041410'); grad.addColorStop(0.55, '#0B1F1B'); grad.addColorStop(1, '#120B24');
             ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
             pxRect(0, groundY, w, h - groundY, '#140B24');
-            pxRect(0, groundY, w, 4, '#34D399');
+            pxRect(0, groundY, w, 4, r >= 0.08 ? '#EC4899' : '#34D399');
 
-            const p = r / 0.52; // 0..1
-            const bossX = w * 0.52;
-            const bossY = h * 0.28;
-            const rafaX = w * 0.62;
+            const p = r / 0.66; // 0..1
+            const dodgeP = p < 0.35 ? 0 : easeOut(Math.min(1, (p - 0.35) / 0.12));
+            const bossX = w * (0.52 + 0.24 * dodgeP);
+            const bossY = h * 0.28 + Math.sin(state.elapsed * 4.5) * 4;
             const heroY = groundY - 34;
 
-            // Dr. Destino stays visible until reflected bolt hits him at p >= 0.76
-            if (p < 0.78) {
-              const doomShake = p > 0.68 ? (Math.random() - 0.5) * 8 : 0;
-              drawPixelSprite(DOOM_GRID, { G: '#059669', M: '#CBD5E1', K: '#0F172A', W: '#34D399', D: '#475569', Y: '#FACC15' }, bossX + doomShake, bossY, 4.2);
-            }
+            const stepP = p < 0.12 ? 0 : easeOut(Math.min(1, (p - 0.12) / 0.12));
+            const julioX = w * (0.44 - 0.12 * stepP);
+            const rafaX = w * (0.56 - 0.04 * stepP);
+            const isPink = p >= 0.12;
 
-            // Rafaela standing ready
-            drawRafa(rafaX, heroY, 4.6, state.rafaHair, 0);
-
-            // Julio dashes in cleanly in front of Rafaela (p: 0..0.38)
-            const dashP = easeOut(Math.min(1, p / 0.38));
-            const julioX = w * (0.06 + 0.44 * dashP);
-            drawJS(julioX, heroY, 4.6, p < 0.38 ? -Math.sin((p / 0.38) * Math.PI) * 16 : 0);
-
-            // Stage A (0..0.46): Doom's green bolt travels down toward Rafaela/Julio
-            if (p < 0.46) {
-              const bp = p / 0.46;
-              const bx = bossX + (w * 0.52 - bossX) * bp;
-              const by = bossY + 24 + (heroY - 46 - (bossY + 24)) * bp;
-              drawPixelSprite(BOLT_GRID, { G: '#10B981', W: '#A7F3D0', E: '#FFFFFF' }, bx, by, 4.2);
-            }
-
-            // Stage B (0.36..0.72): Julio raises glowing golden-emerald shield arc!
-            if (p >= 0.36 && p < 0.78) {
+            // Dr. Destino dodge afterimage
+            if (p >= 0.35 && p < 0.49) {
               ctx.save();
-              ctx.strokeStyle = '#FACC15';
-              ctx.lineWidth = 5;
-              ctx.beginPath();
-              ctx.arc(julioX + 6, heroY - 18, 34, Math.PI * 1.15, Math.PI * 1.85);
-              ctx.stroke();
-              ctx.strokeStyle = '#34D399';
-              ctx.lineWidth = 2;
-              ctx.beginPath();
-              ctx.arc(julioX + 6, heroY - 18, 39, Math.PI * 1.18, Math.PI * 1.82);
-              ctx.stroke();
+              ctx.globalAlpha = 0.28 * (1 - (p - 0.35) / 0.14);
+              drawPixelSprite(DOOM_GRID, { G: '#059669', M: '#CBD5E1', K: '#0F172A', W: '#34D399', D: '#475569', Y: '#FACC15' }, w * 0.52, bossY, 4.2);
               ctx.restore();
-              drawSpeechBubble(julioX, heroY - 76, 'DEIXA COMIGO! 🛡️');
             }
 
-            // Stage C (0.46..0.76): Deflected golden-emerald bolt shoots straight back up at Dr. Destino!
-            if (p >= 0.46 && p < 0.78) {
-              const rp = (p - 0.46) / 0.30;
-              const by = (heroY - 48) - (heroY - 48 - bossY) * Math.min(1, rp);
-              drawPixelSprite(BOLT_GRID, { G: '#FACC15', W: '#FEF08A', E: '#FFFFFF' }, bossX, by, 4.4);
+            // Dr. Destino stays visible until 2nd pink bolt defeats him at p >= 0.90
+            if (p < 0.90) {
+              const hitBlink = p < 0.80 || Math.floor(state.elapsed * 24) % 2 === 0;
+              if (hitBlink) {
+                const doomShake = p > 0.80 ? (Math.random() - 0.5) * 12 : 0;
+                drawPixelSprite(DOOM_GRID, { G: '#059669', M: '#CBD5E1', K: '#0F172A', W: '#34D399', D: '#475569', Y: '#FACC15' }, bossX + doomShake, bossY, 4.2);
+              }
+            }
+
+            // Initial hit flash on the couple (p < 0.08)
+            if (p < 0.08) {
+              ctx.save();
+              ctx.globalAlpha = 0.55 * (1 - p / 0.08);
+              const hitGlow = ctx.createRadialGradient(w * 0.50, heroY, 4, w * 0.50, heroY, 54);
+              hitGlow.addColorStop(0, '#34D399'); hitGlow.addColorStop(1, 'rgba(52,211,153,0)');
+              ctx.fillStyle = hitGlow; ctx.beginPath(); ctx.arc(w * 0.50, heroY, 54, 0, Math.PI * 2); ctx.fill();
+              ctx.restore();
+            }
+
+            // Pink Mode power aura around Rafaela
+            if (isPink) {
+              ctx.save();
+              const pulse = 40 + Math.sin(state.elapsed * 12) * 6;
+              const pinkAura = ctx.createRadialGradient(rafaX, heroY - 6, 6, rafaX, heroY - 6, pulse);
+              pinkAura.addColorStop(0, 'rgba(244,114,182,0.55)');
+              pinkAura.addColorStop(0.6, 'rgba(236,72,153,0.22)');
+              pinkAura.addColorStop(1, 'rgba(236,72,153,0)');
+              ctx.fillStyle = pinkAura; ctx.beginPath(); ctx.arc(rafaX, heroY - 6, pulse, 0, Math.PI * 2); ctx.fill();
+              ctx.restore();
+            }
+
+            // Draw Julio and Rafaela
+            drawJS(julioX, heroY, 4.4, 0);
+            const rafaRecoil = (p >= 0.27 && p < 0.31) || (p >= 0.60 && p < 0.64) ? 5 : 0;
+            drawRafa(rafaX, heroY + rafaRecoil, 4.6, isPink ? 'pink' : 'blonde', 0);
+
+            // Speech bubbles for each story moment
+            if (p < 0.12) {
+              drawSpeechBubble(rafaX, heroY - 76, 'AI! AGORA CHEGA! 😡');
+            } else if (p < 0.27) {
+              drawSpeechBubble(rafaX, heroY - 76, 'MODO ROSA ATIVADO! 🩷⚡');
+            } else if (p >= 0.43 && p < 0.58) {
+              drawSpeechBubble(bossX, bossY - 46, 'HAHA! ERROU! 😈');
+            } else if (p >= 0.58 && p < 0.77) {
+              drawSpeechBubble(rafaX, heroY - 76, 'ENTÃO TOMA ESSE! 🩷💥');
+            }
+
+            // Shot 1 (p: 0.27..0.46): Pink bolt shoots straight up where Dr. Destino was — he dodges!
+            if (p >= 0.27 && p < 0.46) {
+              const s1 = (p - 0.27) / 0.19;
+              const bx = w * 0.52;
+              const by = (heroY - 42) - (heroY - 42 - (bossY - 90)) * s1;
+              drawPixelSprite(BOLT_GRID, { G: '#EC4899', W: '#F9A8D4', E: '#FFFFFF' }, bx, by, 4.4);
+            }
+
+            // Shot 2 (p: 0.60..0.81): Supercharged pink bolt tracks Dr. Destino's new spot and HITS!
+            if (p >= 0.60 && p < 0.81) {
+              const s2 = Math.min(1, (p - 0.60) / 0.20);
+              const bx = rafaX + (w * 0.76 - rafaX) * s2;
+              const by = (heroY - 42) + (bossY - (heroY - 42)) * s2;
+              drawPixelSprite(BOLT_GRID, { G: '#EC4899', W: '#FDE047', E: '#FFFFFF' }, bx, by, 5.0);
             }
           } else {
             // Romantic Cinema Kiss with starry city glow behind!
             renderNightSky();
             renderCitySkyline();
-            const kp = easeInOut(Math.min(1, (r - 0.55) / 0.28));
+            const kp = easeInOut(Math.min(1, (r - 0.68) / 0.20));
             const jsX = w * (0.34 + 0.11 * kp);
             const rafaX = w * (0.66 - 0.11 * kp);
             drawJS(jsX, groundY - 36, 5.2, 0);
-            drawRafa(rafaX, groundY - 36, 5.2, state.rafaHair, 0);
+            drawRafa(rafaX, groundY - 36, 5.2, 'pink', 0);
             if (kp >= 0.9) {
               drawHeart(w * 0.5, groundY - 98 + Math.sin(state.elapsed * 4.5) * 5, 3.6, '#F43F5E');
               drawHeart(w * 0.38, groundY - 114 + Math.cos(state.elapsed * 3.8) * 5, 2.2, '#F472B6');
               drawHeart(w * 0.62, groundY - 112 + Math.sin(state.elapsed * 3.8) * 5, 2.2, '#FACC15');
             }
           }
-          drawInternalCrossfade(r, 0.52);
+          drawInternalCrossfade(r, 0.66);
           return;
         }
 
@@ -2475,7 +2526,11 @@
         pxRect(0, floorY + 4, w, h - floorY, '#140B24');
 
         if (state.invulnTimer <= 0 || Math.floor(state.elapsed * 18) % 2 === 0) {
-          drawRafa(state.playerX * w, h - 135, 4.5, state.rafaHair, Math.sin(state.elapsed * 6) * 2.5);
+          const px = state.playerX * w;
+          const py = h - 135;
+          const bob = Math.sin(state.elapsed * 6) * 2.5;
+          drawJS(px - 18, py, 4.0, bob);
+          drawRafa(px + 18, py, 4.0, state.rafaHair, -bob);
         }
       }
 
