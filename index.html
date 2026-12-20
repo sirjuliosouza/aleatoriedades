@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Aleatoriedades — Coleção de Páginas HTML</title>
-  <meta name="description" content="Coleção organizada de jogos, ferramentas offline e visualizadores 3D criados por Julio Souza.">
+  <meta name="description" content="Coleção organizada de jogos, convites interativos, ferramentas offline e visualizadores 3D criados por Julio Souza.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -16,15 +16,16 @@
       <span class="eyebrow">sirjuliosouza / aleatoriedades</span>
       <h1>Aleatoriedades</h1>
       <p class="site-subtitle">
-        Coleção organizada de páginas HTML, jogos educacionais, ferramentas offline e experimentos visuais.
+        Coleção organizada de páginas HTML, joguinhos, convites interativos, ferramentas offline e experimentos visuais.
       </p>
     </header>
 
     <main>
       <section class="controls-bar" aria-label="Filtros e busca">
         <nav class="filter-group" aria-label="Filtrar por categoria">
-          <button type="button" class="filter-btn" id="filter-todos" data-filter="todos" aria-pressed="true">Todos (3)</button>
+          <button type="button" class="filter-btn" id="filter-todos" data-filter="todos" aria-pressed="true">Todos (6)</button>
           <button type="button" class="filter-btn" id="filter-jogos" data-filter="jogos" aria-pressed="false">Jogos</button>
+          <button type="button" class="filter-btn" id="filter-convites" data-filter="convites" aria-pressed="false">Convites</button>
           <button type="button" class="filter-btn" id="filter-ferramentas" data-filter="ferramentas" aria-pressed="false">Ferramentas</button>
           <button type="button" class="filter-btn" id="filter-projetos" data-filter="projetos" aria-pressed="false">Projetos 3D</button>
         </nav>
@@ -59,6 +60,57 @@
           <div class="card-actions">
             <a class="btn-primary" id="open-trilha-no-pantano" href="./jogos/trilha-no-pantano/">Abrir página →</a>
             <button type="button" class="btn-copy" data-copy-path="jogos/trilha-no-pantano/">Copiar link</button>
+          </div>
+        </article>
+
+        <article class="project-card" id="card-operacao-sabado" data-category="jogos">
+          <div class="card-top">
+            <div class="card-meta">
+              <span class="category-tag" data-category="jogos">Jogo</span>
+              <span class="card-path">jogos/operacao-sabado</span>
+            </div>
+            <h2 class="card-title">Operação Sábado • Rafaela &amp; Julio</h2>
+            <p class="card-desc">
+              Joguinho interativo em estilo 8-bits para validar a rota do encontro de sábado, com minigames e trilha sonora.
+            </p>
+          </div>
+          <div class="card-actions">
+            <a class="btn-primary" id="open-operacao-sabado" href="./jogos/operacao-sabado/">Abrir página →</a>
+            <button type="button" class="btn-copy" data-copy-path="jogos/operacao-sabado/">Copiar link</button>
+          </div>
+        </article>
+
+        <article class="project-card" id="card-carta-magica" data-category="convites">
+          <div class="card-top">
+            <div class="card-meta">
+              <span class="category-tag" data-category="convites">Convite</span>
+              <span class="card-path">convites/carta-magica</span>
+            </div>
+            <h2 class="card-title">Expedição Sábado à Noite — Carta Mágica</h2>
+            <p class="card-desc">
+              Convite interativo temático com pergaminho, selo animado, narração e roteiro da aventura de sábado.
+            </p>
+          </div>
+          <div class="card-actions">
+            <a class="btn-primary" id="open-carta-magica" href="./convites/carta-magica/">Abrir página →</a>
+            <button type="button" class="btn-copy" data-copy-path="convites/carta-magica/">Copiar link</button>
+          </div>
+        </article>
+
+        <article class="project-card" id="card-avengers" data-category="convites">
+          <div class="card-top">
+            <div class="card-meta">
+              <span class="category-tag" data-category="convites">Convite</span>
+              <span class="card-path">convites/avengers</span>
+            </div>
+            <h2 class="card-title">Protocolo Doomsday — Avengers</h2>
+            <p class="card-desc">
+              Convite temático estilo transmissão tática da Iniciativa Vingadores com briefing e rota da Operação Sábado.
+            </p>
+          </div>
+          <div class="card-actions">
+            <a class="btn-primary" id="open-avengers" href="./convites/avengers/">Abrir página →</a>
+            <button type="button" class="btn-copy" data-copy-path="convites/avengers/">Copiar link</button>
           </div>
         </article>
 
